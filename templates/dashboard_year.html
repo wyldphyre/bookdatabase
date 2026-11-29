@@ -92,14 +92,14 @@
 {% endif %}
 
 <h2>Spending</h2>
-<p class="secondary">Books bought in {{ year }}, by purchase date.</p>
+<p class="secondary">Books bought in {{ year }}, by purchase date, compared with the same part of {{ year - 1 }}.</p>
 <article class="bordered-article">
     <table class="year-table">
         <thead>
             <tr>
                 <th></th>
                 <th style="text-align:right">{{ year }}</th>
-                <th style="text-align:right">{{ year - 1 }} to date</th>
+                <th style="text-align:right">{{ year - 1 }} to {{ previous_to.strftime('%-d %b') }}</th>
             </tr>
         </thead>
         <tbody>

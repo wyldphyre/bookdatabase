@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.21.1",
+    "date": "2026-11-29",
+    "changes": [
+      "The dashboard's year tab now says which part of last year its spending figures cover: the column headed \"2025 to date\" is headed with the cut-off date instead (\"2025 to 29 Nov\"), and the line above the table says it's compared with the same part of last year. The figures haven't changed"
+    ]
+  },
+  {
     "version": "1.21.0",
     "date": "2026-11-25",
     "changes": [

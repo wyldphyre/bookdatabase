@@ -106,7 +106,9 @@ def dashboard_year():
                          tab='year',
                          year=year,
                          current=current,
-                         previous=previous)
+                         previous=previous,
+                         # The window's end is exclusive, so its last day is the one before
+                         previous_to=previous['end'] - timedelta(days=1))
 
 
 @books_bp.route('/books', endpoint='book_list')
