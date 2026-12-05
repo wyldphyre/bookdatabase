@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}{{ 'Edit' if book else 'Add' }} Book - Book Database{% endblock %}
+{% block title %}{{ 'Edit' if editing else 'Add' }} Book - Book Database{% endblock %}
 
-{% block page_heading %}{{ 'Edit' if book else 'Add New' }} Book{% endblock %}
+{% block page_heading %}{{ 'Edit' if editing else 'Add New' }} Book{% endblock %}
 
 {% block content %}
 
@@ -292,7 +292,7 @@
 
         <label>
             Series Number
-            <input type="number" name="series_number" value="{{ prefill.series_number if prefill and prefill.series_number else (book.series_number or '' if book else '') }}" step="0.1" min="0">
+            <input type="number" name="series_number" value="{{ prefill.series_number if prefill and prefill.series_number is not none else (book.series_number|num if book and book.series_number is not none else '') }}" step="0.1" min="0">
         </label>
     </fieldset>
 
@@ -365,7 +365,7 @@
     }
     </script>
 
-    <details{% if prefill and prefill.cover_url %} open{% endif %}>
+    <details{% if (prefill and prefill.cover_url) or cover_url %} open{% endif %}>
         <summary>Cover Image{% if book and book.cover_image %} ({{ book.cover_image }}){% endif %}</summary>
         <div class="form-grid">
             <label>
@@ -374,7 +374,7 @@
             </label>
             <label>
                 Or provide URL
-                <input type="url" name="cover_image_url" placeholder="https://example.com/cover.jpg" value="{{ prefill.cover_url if prefill and prefill.cover_url else '' }}">
+                <input type="url" name="cover_image_url" placeholder="https://example.com/cover.jpg" value="{{ prefill.cover_url if prefill and prefill.cover_url else (cover_url or '') }}">
             </label>
         </div>
     </details>
@@ -389,17 +389,17 @@
 
         <label>
             Cost
-            <input type="number" name="cost" value="{{ book.cost or '' if book else (prefill.cost if prefill and prefill.cost else '') }}" step="0.01" min="0">
+            <input type="number" name="cost" value="{{ (book.cost|num if book.cost is not none else '') if book else (prefill.cost if prefill and prefill.cost is not none else '') }}" step="0.01" min="0">
         </label>
 
         <label class="purchase-only">
             Discounts
-            <input type="number" name="discounts" value="{{ book.discounts or '' if book else '' }}" step="0.01" min="0">
+            <input type="number" name="discounts" value="{{ book.discounts|num if book and book.discounts is not none else '' }}" step="0.01" min="0">
         </label>
 
         <label class="purchase-only">
             Paid
-            <input type="number" name="paid" value="{{ book.paid or '' if book else (prefill.paid if prefill and prefill.paid else '') }}" step="0.01" min="0">
+            <input type="number" name="paid" value="{{ (book.paid|num if book.paid is not none else '') if book else (prefill.paid if prefill and prefill.paid is not none else '') }}" step="0.01" min="0">
         </label>
     </div>
     {% endif %}
@@ -536,8 +536,8 @@
     {% endif %}
 
     <div class="detail-actions">
-        <button type="submit">{{ 'Update' if book else 'Add' }} Book</button>
-        <a href="{{ url_for('books.book_detail', id=book.id) if book else url_for('books.book_list') }}" role="button" class="secondary">Cancel</a>
+        <button type="submit">{{ 'Update' if editing else 'Add' }} Book</button>
+        <a href="{{ url_for('books.book_detail', id=book.id) if editing else url_for('books.book_list') }}" role="button" class="secondary">Cancel</a>
     </div>
 </form>
 <script>
@@ -549,7 +549,7 @@ function updateOwnedFields() {
     var owned = document.getElementById('owned-checkbox').checked;
     document.querySelectorAll('.purchase-only').forEach(function(el) { el.hidden = !owned; });
     var format = document.querySelector('select[name="format_id"]');
-    {% if not book %}
+    {% if not editing %}
     if (!owned && !format.value) {
         var placeholder = Array.prototype.find.call(format.options, function(o) { return o.text.trim() === 'Not Specified'; });
         if (placeholder) format.value = placeholder.value;

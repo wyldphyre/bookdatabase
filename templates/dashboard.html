@@ -74,7 +74,7 @@
         <div class="release-info">
             <span class="release-title">
                 {% if r.external_url %}
-                <a href="{{ r.external_url }}" target="_blank" rel="noopener">{{ r.title }}</a>
+                <a href="{{ r.external_url|safe_href }}" target="_blank" rel="noopener">{{ r.title }}</a>
                 {% else %}{{ r.title }}{% endif %}
             </span>
             <small class="secondary">

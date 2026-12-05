@@ -4,7 +4,7 @@ from itertools import groupby
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from sqlalchemy.orm import subqueryload
 from models import db, Book, Author, AuthorGender, AuthorInfoSuggestion, Tag
-from utils import clean_external_url, parse_id_list
+from utils import form_link, http_url, parse_id_list
 from author_info import lookup_author_info
 
 authors_bp = Blueprint('authors', __name__)
@@ -77,6 +77,24 @@ def author_edit(id):
     return render_template('authors/form.html', author=author, genders=genders, authors=authors)
 
 
+def _main_author_id(author, alias_of_id, warnings):
+    """The main author this one is a pen name of, checked. The form only
+    offers main authors other than this one, but nothing else stops a posted
+    id: an author made a pen name of itself drops out of the Authors list
+    (which lists main authors) with no way back from the form. Pen names are
+    one level deep (statistics fold a pen name into its main author, once),
+    so naming a pen name means its main author."""
+    if not alias_of_id:
+        return None
+    target = db.session.get(Author, alias_of_id)
+    if target and target.alias_of_id:
+        target = target.alias_of
+    if not target or target.id == author.id:
+        warnings.append('The pen name link wasn\'t saved: an author can\'t be a pen name of itself')
+        return None
+    return target.id
+
+
 def save_author(author):
     """Save a new or existing author."""
     is_new = author is None
@@ -90,12 +108,18 @@ def save_author(author):
 
     author.pronouns = request.form.get('pronouns', '').strip() or None
     author.gender_id = request.form.get('gender_id', type=int) or None
-    author.goodreads_url = clean_external_url(request.form.get('goodreads_url', '').strip()) or None
-    author.amazon_url = clean_external_url(request.form.get('amazon_url', '').strip()) or None
-    author.storygraph_url = clean_external_url(request.form.get('storygraph_url', '').strip()) or None
-    author.website = request.form.get('website', '').strip() or None
+    warnings = []
+    author.goodreads_url = form_link(request.form, 'goodreads_url', 'Goodreads link', warnings)
+    author.amazon_url = form_link(request.form, 'amazon_url', 'Amazon link', warnings)
+    author.storygraph_url = form_link(request.form, 'storygraph_url', 'StoryGraph link', warnings)
+    # The website keeps its query string (it's whatever the author's site
+    # needs), so only the http/https check applies
+    website = request.form.get('website', '').strip()
+    author.website = http_url(website)
+    if website and not author.website:
+        warnings.append('The website wasn\'t saved: a link has to start with http:// or https://')
     author.notes = request.form.get('notes', '').strip() or None
-    author.alias_of_id = request.form.get('alias_of_id', type=int) or None
+    author.alias_of_id = _main_author_id(author, request.form.get('alias_of_id', type=int), warnings)
 
     # Handle tags
     tag_ids = request.form.getlist('tags')
@@ -103,9 +127,14 @@ def save_author(author):
 
     if is_new:
         db.session.add(author)
+    elif author.alias_of_id:
+        # Now a pen name itself, so its own pen names move to its main author
+        Author.query.filter_by(alias_of_id=author.id).update({'alias_of_id': author.alias_of_id})
     db.session.commit()
     logger.info('%s author %d %r', 'Added' if is_new else 'Updated', author.id, author.name)
     flash('Author saved successfully', 'success')
+    for message in warnings:
+        flash(message, 'warning')
     return redirect(url_for('authors.author_detail', id=author.id))
 
 

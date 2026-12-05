@@ -14,3 +14,8 @@ backups/
 *.tar
 static/uploads/*
 !static/uploads/.gitkeep
+
+# Full saved store pages, account details and all (trimmed, scrubbed copies
+# live in tests/fixtures/pages); and the browser extension, which isn't served
+book_webpage_examples/
+browser-extension/

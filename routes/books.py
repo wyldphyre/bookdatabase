@@ -5,9 +5,10 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, flash, session, jsonify
 from werkzeug.utils import secure_filename
 from sqlalchemy.orm import joinedload, subqueryload
-from models import (db, Book, Author, Read, ReadingQueue, BookFormat, Tag, SeriesRelease,
-                    PriceWatch, book_tags, NOT_SPECIFIED_FORMAT)
-from utils import (allowed_file, cover_file_path, parse_date, parse_float, parse_id_list, validate_rating, fetch_cover_image,
+from models import (db, Book, Author, Read, ReadingQueue, BookFormat, Tag, Series, SeriesRelease,
+                    PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES)
+from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_float, parse_id_list, validate_rating,
+                   fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
                    MAX_COVER_DOWNLOAD_BYTES)
@@ -313,6 +314,7 @@ def book_new():
 
     return render_template('books/form.html',
                          book=None,
+                         editing=False,
                          formats=formats,
                          prefill=prefill,
                          prefill_tags=prefill_tags,
@@ -442,90 +444,141 @@ def book_edit(id):
     formats = BookFormat.query.all()
     return render_template('books/form.html',
                          book=book,
+                         editing=True,
                          formats=formats,
                          bundle_id=book.id if book.is_book_bundle else None)
 
 
+def _form_amount(field, label, errors):
+    """A money or count field: blank is None; otherwise a finite number of
+    zero or more, or an error is noted and None returned."""
+    text = request.form.get(field, '').strip()
+    if not text:
+        return None
+    value = parse_float(text)
+    if value is None or value < 0:
+        errors.append(f'{label} must be a number of zero or more, like 12.99')
+        return None
+    return value
+
+
+def _book_form_errors(book, is_new):
+    """Re-show the form with what was entered, and why it couldn't be saved,
+    rather than sending you back to a blank or unchanged one. Nothing has been
+    written: the caller rolls back once the page is rendered."""
+    parent = db.session.get(Book, book.parent_id) if book.parent_id else None
+    with db.session.no_autoflush:
+        page = render_template('books/form.html',
+                               book=book,
+                               editing=not is_new,
+                               formats=BookFormat.query.all(),
+                               prefill=None,
+                               prefill_parent=parent if is_new else None,
+                               cover_url=request.form.get('cover_image_url', '').strip(),
+                               add_to_queue=request.form.get('add_to_queue') == '1',
+                               bundle_id=book.id if book.is_book_bundle and not is_new else None)
+    db.session.rollback()
+    return page, 400
+
+
 def save_book(book):
-    """Save a new or existing book."""
+    """Save a new or existing book.
+
+    Every field is read and checked before anything is written. If something
+    is wrong, the form comes back with your entries and the reasons, and the
+    book is left as it was."""
     is_new = book is None
     if is_new:
         book = Book()
+    errors, warnings = [], []
 
-    book.title = request.form.get('title', '').strip()
-    if not book.title:
-        flash('Title is required', 'error')
-        return redirect(request.url)
+    # Nothing may be flushed while the book is half-filled (a query below
+    # would otherwise write it as it stands)
+    with db.session.no_autoflush:
+        book.title = request.form.get('title', '').strip()
+        if not book.title:
+            errors.append('Title is required')
 
-    format_id = request.form.get('format_id', type=int)
-    if not format_id:
-        flash('Format is required', 'error')
-        return redirect(request.url)
+        format_id = request.form.get('format_id', type=int)
+        if not format_id:
+            errors.append('Format is required')
 
-    # The date a book not out yet is released. Setting or changing it means
-    # it hasn't come out, so it has to be after today; an existing date left
-    # as it is can be in the past, once the book has been released.
-    release_text = request.form.get('release_date', '').strip()
-    release_date = parse_date(release_text)
-    release_date = release_date.date() if release_date else None
-    if release_text and release_date is None:
-        flash('Release date isn\'t a valid date within the next two years', 'error')
-        return redirect(request.url)
-    if release_date != book.release_date:
-        if release_date is not None and release_date <= date.today():
-            flash('Release date must be after today: it\'s for a book that isn\'t out yet', 'error')
-            return redirect(request.url)
-        book.release_date = release_date
-        book.release_notified_at = None
+        # The date a book not out yet is released. Setting or changing it means
+        # it hasn't come out, so it has to be after today; an existing date left
+        # as it is can be in the past, once the book has been released.
+        release_text = request.form.get('release_date', '').strip()
+        release_date = parse_date(release_text)
+        release_date = release_date.date() if release_date else None
+        if release_text and release_date is None:
+            errors.append('Release date isn\'t a valid date within the next two years')
+        elif release_date != book.release_date:
+            if release_date is not None and release_date <= date.today():
+                errors.append('Release date must be after today: it\'s for a book that isn\'t out yet')
+            else:
+                book.release_date = release_date
+                book.release_notified_at = None
 
-    # A book that belongs to a bundle is bought and priced as part of its
-    # parent, so form.html hides the purchase, price and bundle fields for one
-    # (its has_parent). Those keys therefore never arrive for a child, and
-    # assigning them anyway would blank the child's real values on every save
-    # — silently destroying the price and purchase date of a book that had
-    # them recorded before it was attached to the bundle.
-    form_parent_id = request.form.get('parent_id', type=int)
-    has_parent = form_parent_id is not None or book.parent_id is not None
-    was_owned = not is_new and book.owned
+        # A book that belongs to a bundle is bought and priced as part of its
+        # parent, so form.html hides the purchase, price and bundle fields for one
+        # (its has_parent). Those keys therefore never arrive for a child, and
+        # assigning them anyway would blank the child's real values on every save
+        # — silently destroying the price and purchase date of a book that had
+        # them recorded before it was attached to the bundle.
+        form_parent_id = request.form.get('parent_id', type=int)
+        if form_parent_id is not None and not is_new and form_parent_id == book.id:
+            errors.append('A book can\'t be part of its own bundle')
+            form_parent_id = None
+        has_parent = form_parent_id is not None or book.parent_id is not None
+        was_owned = not is_new and book.owned
 
-    book.subtitle = request.form.get('subtitle', '').strip() or None
-    book.description = request.form.get('description', '').strip() or None
-    book.page_count = request.form.get('page_count', type=int) or None
-    book.format_id = format_id
-    book.series_id = request.form.get('series_id', type=int) or None
-    book.series_number = parse_float(request.form.get('series_number'))
-    if not has_parent:
-        book.cost = parse_float(request.form.get('cost'))
-        book.paid = parse_float(request.form.get('paid'))
-        book.discounts = parse_float(request.form.get('discounts'))
-        book.date_purchased = parse_date(request.form.get('date_purchased'))
-        book.is_book_bundle = request.form.get('is_book_bundle') == 'on'
-        book.bundled_books = request.form.get('bundled_books', '').strip() or None
-    book.owned = request.form.get('owned') == 'on'
-    book.want_to_read = request.form.get('want_to_read') == 'on'
-    book.rating = validate_rating(parse_float(request.form.get('rating')))
-    book.comment = request.form.get('comment', '').strip() or None
-    book.goodreads_url = clean_external_url(request.form.get('goodreads_url', '').strip()) or None
-    book.amazon_url = clean_external_url(request.form.get('amazon_url', '').strip()) or None
-    book.kobo_url = clean_external_url(request.form.get('kobo_url', '').strip()) or None
+        book.subtitle = request.form.get('subtitle', '').strip() or None
+        book.description = request.form.get('description', '').strip() or None
+        page_count = _form_amount('page_count', 'Page count', errors)
+        book.page_count = int(page_count) if page_count else None
+        book.format_id = format_id
+        book.series_id = request.form.get('series_id', type=int) or None
+        book.series = db.session.get(Series, book.series_id) if book.series_id else None
+        book.series_number = _form_amount('series_number', 'Number in series', errors)
+        if not has_parent:
+            book.cost = _form_amount('cost', 'Cost', errors)
+            book.paid = _form_amount('paid', 'Paid', errors)
+            book.discounts = _form_amount('discounts', 'Discounts', errors)
+            book.date_purchased = parse_date(request.form.get('date_purchased'))
+            book.is_book_bundle = request.form.get('is_book_bundle') == 'on'
+            book.bundled_books = request.form.get('bundled_books', '').strip() or None
+        book.owned = request.form.get('owned') == 'on'
+        book.want_to_read = request.form.get('want_to_read') == 'on'
+        book.rating = validate_rating(parse_float(request.form.get('rating')))
+        book.comment = request.form.get('comment', '').strip() or None
+        book.goodreads_url = form_link(request.form, 'goodreads_url', 'Goodreads link', warnings)
+        book.amazon_url = form_link(request.form, 'amazon_url', 'Amazon link', warnings)
+        book.kobo_url = form_link(request.form, 'kobo_url', 'Kobo link', warnings)
+
+        author_ids = parse_id_list(','.join(request.form.getlist('authors')))
+        book.authors = Author.query.filter(Author.id.in_(author_ids)).all() if author_ids else []
+        tag_ids = parse_id_list(','.join(request.form.getlist('tags')))
+        book.tags = Tag.query.filter(Tag.id.in_(tag_ids)).all() if tag_ids else []
+
+        # Set parent_id if provided in form (e.g. from import flow)
+        if form_parent_id is not None:
+            book.parent_id = form_parent_id
+
+    # The cover being replaced, if a new one is saved below; its file goes
+    # once the save is committed
+    previous_cover = book.cover_image
+
+    if errors:
+        for message in errors + warnings:
+            flash(message, 'error' if message in errors else 'warning')
+        return _book_form_errors(book, is_new)
+    for message in warnings:
+        flash(message, 'warning')
 
     # Bought (ticked Owned here rather than with Mark as Owned), so there's no
     # longer a price to wait on
     stopped_watching = 0
     if book.owned and not was_owned and book.amazon_url:
         stopped_watching = _stop_price_watch(book)
-
-    # Handle authors
-    author_ids = request.form.getlist('authors')
-    book.authors = Author.query.filter(Author.id.in_(author_ids)).all() if author_ids else []
-
-    # Handle tags
-    tag_ids = request.form.getlist('tags')
-    book.tags = Tag.query.filter(Tag.id.in_(tag_ids)).all() if tag_ids else []
-
-    # Set parent_id if provided in form (e.g. from import flow)
-    if form_parent_id is not None:
-        book.parent_id = form_parent_id
 
     # Handle cover image upload (file takes priority over URL)
     if 'cover_image' in request.files:
@@ -589,7 +642,7 @@ def save_book(book):
 
     # Sync bundle children
     if book.is_book_bundle:
-        submitted_ids = set(int(x) for x in request.form.getlist('bundle_children') if x)
+        submitted_ids = set(parse_id_list(','.join(request.form.getlist('bundle_children')))) - {book.id}
         for child in list(book.bundle_children):
             if child.id not in submitted_ids:
                 child.parent_id = None
@@ -608,11 +661,30 @@ def save_book(book):
         db.session.add(ReadingQueue(book_id=book.id, position=1 if max_pos is None else max_pos + 1))
 
     db.session.commit()
+    if previous_cover and book.cover_image != previous_cover:
+        _remove_cover_file(previous_cover)
     logger.info('%s book %d %r%s', 'Added' if is_new else 'Updated', book.id, book.title,
                 ' and removed its price watch' if stopped_watching else '')
     flash('Book saved successfully' + (' and its price watch removed' if stopped_watching else ''), 'success')
 
     return redirect(url_for('books.book_detail', id=book.id))
+
+
+def _remove_cover_file(name):
+    """Delete a cover file and its thumbnail, unless another book still uses
+    it (no two should, but a cover is cheap to keep and costly to lose)."""
+    if Book.query.filter_by(cover_image=name).first():
+        return
+    folder = current_app.config['UPLOAD_FOLDER']
+    path = cover_file_path(folder, name)
+    if not path:
+        return
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+        delete_thumbnail(folder, name)
+    except OSError:
+        logger.warning('Could not remove the replaced cover %s', name, exc_info=True)
 
 
 @books_bp.route('/books/<int:id>/rate', methods=['POST'], endpoint='book_rate')
@@ -717,8 +789,12 @@ def read_add(book_id):
         flash('Record the read against a book in the bundle, not the bundle itself', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
 
-    # Check for active read
     status = request.form.get('status', 'Reading')
+    if status not in READ_STATUSES:
+        flash('A read is Reading, Completed or Abandoned', 'error')
+        return redirect(url_for('books.book_detail', id=book_id, tab=tab))
+
+    # Check for active read
     if status == 'Reading' and book.active_read:
         flash('This book already has an active read', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
@@ -754,6 +830,9 @@ def read_update(id):
     tab = _active_tab()
 
     new_status = request.form.get('status', read.status)
+    if new_status not in READ_STATUSES:
+        flash('A read is Reading, Completed or Abandoned', 'error')
+        return redirect(url_for('books.book_detail', id=read.book_id, tab=tab))
     # Check for active read if changing to Reading
     if new_status == 'Reading' and read.status != 'Reading':
         if read.book.active_read:

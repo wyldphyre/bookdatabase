@@ -7,7 +7,8 @@ SQLAlchemy==2.1.0
 Werkzeug==3.1.8
 requests==2.32.5
 beautifulsoup4==4.14.3
-gunicorn==22.0.0
+# 23.0.0 fixes CVE-2024-6827 (request smuggling through Transfer-Encoding)
+gunicorn==23.0.0
 Pillow==12.3.0
 # Floor, not an exact pin: 2026.10.19 drops the emSign root behind the
 # compromised eMudhra intermediates, and later bundles should still come through.

@@ -1,40 +1,27 @@
 """Books not out yet: saving a release date, the release notifications, and
 how pre-orders count in the reading statistics.
 
-Runs against a throwaway in-memory database, with only the books blueprint,
-so it never touches instance/books.db or starts the background schedulers.
+Runs against a throwaway in-memory database (tests/app_for_tests.py), so it
+never touches instance/books.db or starts the background schedulers.
 
 Run from the repository root:  python -m unittest discover tests
 """
-import os
-import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
-
-from flask import Flask
 
 from models import db, Book, BookFormat
 import release_reminders
 from stats import owned_purchases_with_reads
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from app_for_tests import make_test_app
+
 TODAY = date.today()
-
-
-def make_app():
-    app = Flask('app', root_path=REPO)
-    app.config.update(SQLALCHEMY_DATABASE_URI='sqlite://', SECRET_KEY='test', TESTING=True,
-                      UPLOAD_FOLDER=tempfile.mkdtemp())
-    db.init_app(app)
-    from routes.books import books_bp
-    app.register_blueprint(books_bp)
-    return app
 
 
 class ReleaseDateTestCase(unittest.TestCase):
     def setUp(self):
-        self.app = make_app()
+        self.app = make_test_app()
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()

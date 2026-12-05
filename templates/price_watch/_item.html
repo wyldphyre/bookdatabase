@@ -8,7 +8,7 @@
     </div>
     <div class="queue-item-info">
         <div class="queue-item-title">
-            <a href="{{ watch.amazon_url }}" target="_blank" rel="noopener"><strong>{{ watch.title or watch.amazon_url }}</strong></a>
+            <a href="{{ watch.amazon_url|safe_href }}" target="_blank" rel="noopener"><strong>{{ watch.title or watch.amazon_url }}</strong></a>
         </div>
         <small>
             {% if watch.current_price is not none %}

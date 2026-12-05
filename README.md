@@ -70,14 +70,16 @@ book-database/
 ├── scrapers.py         # Amazon/Goodreads/Kobo page reading (book data, prices, series counts)
 ├── capture.py          # Adding books from pages captured in the browser
 ├── notifications.py    # Pushover notification helper
-├── price_watch.py      # Daily background price check + manual "Check Now" logic
+├── price_watch.py      # Daily background price check + "Check Prices Now", one at a time
 ├── series_monitor.py   # Weekly background check of monitored series for new releases
 ├── release_reminders.py # Hourly check for pre-orders and awaited books coming out, with a notification on the day
 ├── background_scan.py  # The System page scans (series counts, author info): thread, progress, pause/stop
 ├── stats.py            # Figures for the statistics page tabs and the dashboard's year tab
-├── utils.py            # Shared helpers (URL cleaning, validation, parsing)
+├── utils.py            # Shared helpers (URL cleaning, validation, parsing, which hosts and addresses are allowed)
+├── template_helpers.py # Template filters and globals
 ├── logging_config.py   # Logging setup: stderr plus a rotating file in instance/logs
 ├── requirements.txt    # Python dependencies
+├── Dockerfile          # Image build; docker-entrypoint.sh starts the app as an ordinary user
 ├── README.md
 ├── changelog.json      # Version history
 ├── routes/             # Flask blueprints, one per feature area
@@ -259,7 +261,7 @@ LOG_LEVEL=INFO
 ALLOWED_HOSTS=books.example.com,.ts.net
 ```
 
-- `SECRET_KEY` - used to sign Flask session cookies. Falls back to an insecure development default (with a startup warning) if unset. **Set this on the production host**: generate one with `python -c "import secrets; print(secrets.token_hex(32))"` and put it in `.env`. Until v1.1.1 the compose files hardcoded a placeholder, which meant the `.env` value was ignored and the startup warning never fired.
+- `SECRET_KEY` - optional. Signs Flask session cookies. If unset, the app makes a random key on first start and keeps it in `instance/secret_key` (on the data volume, so it survives restarts and rebuilds). Before v1.23.0 the fallback was a fixed value published in this repository; set your own with `python -c "import secrets; print(secrets.token_hex(32))"` if you'd rather it lived in `.env`.
 - `PUSHOVER_USER_KEY` / `PUSHOVER_APP_TOKEN` - optional. Required only for [Price Watch](#price-watch) notifications. Get both from [pushover.net](https://pushover.net/) (the user key from your dashboard, the app token by creating an application). When unset, price drops are kept as pending until they can be sent, the Price Watch page shows a warning, and the "Send Test Notification" button on the System page is hidden.
 - `ALLOWED_HOSTS` - optional. Extra host names the app answers to, comma-separated; `.example.com` covers that domain and every name under it. Only needed for a name other than an IP address, a bare machine name, or one ending `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain` (see [A Note on Access Control](#a-note-on-access-control)).
 - `LOG_LEVEL` - optional, `INFO` by default. How much goes in the [log](#logging): `DEBUG`, `INFO`, `WARNING` or `ERROR`.
@@ -293,6 +295,10 @@ Copy `bookdatabase.tar` and `docker-compose.prod.yml` to the host, then:
 ```
 
 Data is stored in `./data/instance/` (database) and `./data/uploads/` (cover images).
+
+### Runs as an ordinary user
+
+The app runs inside the container as the user `app` (uid 10001), not root, so a bug in it can't reach beyond its own files. `docker-entrypoint.sh` starts as root only to hand the two data folders to that user (files written before v1.23.0 belong to root), then starts the app as `app`. Where the host's folders don't support changing owners, as with a Windows folder under Docker Desktop, that step is skipped with a note in the container log, since such folders are writable by any user anyway. `docker exec` still runs as root, so `backup.ps1` is unaffected.
 
 ## Backups
 

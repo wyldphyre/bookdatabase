@@ -13,8 +13,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN mkdir -p instance static/uploads
+# The app runs as this user, not root (see docker-entrypoint.sh). The code is
+# made readable by everyone: COPY keeps the build machine's file modes, and an
+# owner-only file there would be unreadable to the app here.
+RUN useradd --system --no-create-home --uid 10001 app \
+    && chmod -R a+rX /app \
+    && mkdir -p instance static/uploads \
+    && chown -R app:app instance static/uploads
 
 EXPOSE 5001
 
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "1", "--threads", "4", "--timeout", "120", "app:app"]

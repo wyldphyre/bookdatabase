@@ -300,6 +300,10 @@ class Book(db.Model):
         return ', '.join([a.name for a in self.authors])
 
 
+# A read is one of these; 'Reading' is the active one (at most one per book)
+READ_STATUSES = ('Reading', 'Completed', 'Abandoned')
+
+
 class Read(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     book_id = db.Column(db.Integer, db.ForeignKey('book.id'), nullable=False, index=True)

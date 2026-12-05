@@ -48,16 +48,16 @@
 {% if author.goodreads_url or author.amazon_url or author.storygraph_url or author.website %}
 <div class="external-links">
     {% if author.goodreads_url %}
-    <a href="{{ author.goodreads_url }}" target="_blank" rel="noopener">Goodreads</a>
+    <a href="{{ author.goodreads_url|safe_href }}" target="_blank" rel="noopener">Goodreads</a>
     {% endif %}
     {% if author.amazon_url %}
-    <a href="{{ author.amazon_url }}" target="_blank" rel="noopener">Amazon</a>
+    <a href="{{ author.amazon_url|safe_href }}" target="_blank" rel="noopener">Amazon</a>
     {% endif %}
     {% if author.storygraph_url %}
-    <a href="{{ author.storygraph_url }}" target="_blank" rel="noopener">StoryGraph</a>
+    <a href="{{ author.storygraph_url|safe_href }}" target="_blank" rel="noopener">StoryGraph</a>
     {% endif %}
     {% if author.website %}
-    <a href="{{ author.website }}" target="_blank" rel="noopener">Website</a>
+    <a href="{{ author.website|safe_href }}" target="_blank" rel="noopener">Website</a>
     {% endif %}
 </div>
 {% endif %}

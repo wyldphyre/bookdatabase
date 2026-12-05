@@ -28,13 +28,13 @@
 {% if series.goodreads_url or series.amazon_url or series.storygraph_url %}
 <div class="external-links">
     {% if series.goodreads_url %}
-    <a href="{{ series.goodreads_url }}" target="_blank" rel="noopener">Goodreads</a>
+    <a href="{{ series.goodreads_url|safe_href }}" target="_blank" rel="noopener">Goodreads</a>
     {% endif %}
     {% if series.amazon_url %}
-    <a href="{{ series.amazon_url }}" target="_blank" rel="noopener">Amazon</a>
+    <a href="{{ series.amazon_url|safe_href }}" target="_blank" rel="noopener">Amazon</a>
     {% endif %}
     {% if series.storygraph_url %}
-    <a href="{{ series.storygraph_url }}" target="_blank" rel="noopener">StoryGraph</a>
+    <a href="{{ series.storygraph_url|safe_href }}" target="_blank" rel="noopener">StoryGraph</a>
     {% endif %}
 </div>
 {% endif %}

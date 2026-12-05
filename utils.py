@@ -1,5 +1,6 @@
 import io
 import os
+import math
 import re
 import csv
 import socket
@@ -165,13 +166,42 @@ def parse_id_list(text):
 
 
 def parse_float(value):
-    """Parse string to float, return None if invalid."""
+    """Parse string to float, return None if invalid. 'nan' and 'inf' parse
+    as floats but aren't numbers anything here can use (round() raises on
+    them), so they count as invalid too."""
     if not value:
         return None
     try:
-        return float(value)
+        number = float(value)
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
+
+
+def form_link(form, field, label, warnings):
+    """A link field from a submitted form, tidied by clean_external_url.
+    Anything that isn't an http or https address (a javascript: link, say)
+    is left out, with a warning added, since links are shown as clickable."""
+    text = (form.get(field) or '').strip()
+    if not text:
+        return None
+    link = http_url(clean_external_url(text))
+    if not link:
+        warnings.append(f'The {label} wasn\'t saved: a link has to start with http:// or https://')
+    return link
+
+
+def http_url(value):
+    """The link if it's an http or https address, else None. Links are shown
+    as clickable, so anything else (a javascript: link, say) is never kept or
+    shown as one."""
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        parsed = urlparse(value.strip())
+    except ValueError:
+        return None
+    return value.strip() if parsed.scheme in ('http', 'https') and parsed.netloc else None
 
 
 def parse_tag_list(text):

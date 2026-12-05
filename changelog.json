@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.23.0",
+    "date": "2026-12-05",
+    "changes": [
+      "If something on the Add or Edit Book form can't be saved (a missing title, a release date too far off, a price that isn't a number), the form comes back with everything you entered and the reasons, rather than a blank or unchanged form. Nothing is saved until the whole form checks out, so a rejected edit leaves the book as it was",
+      "Editing a free book no longer erases its $0 cost and paid: the form showed 0 as an empty box, so saving it unchanged blanked them. A series number of 0 (a prequel) is kept the same way",
+      "Cost, paid, discounts, page count and series number must be numbers of zero or more, and a read's status must be Reading, Completed or Abandoned. A rating of \"nan\" no longer causes an error page",
+      "Links on books, authors and series are only saved if they start with http:// or https://; anything else is left out with a warning and the rest is saved. Links shown on pages, including ones read from store pages, are checked the same way",
+      "An author can't be made a pen name of itself (it disappeared from the Authors list). Choosing a pen name as the main author links to that pen name's main author, and a main author who becomes a pen name takes their own pen names along",
+      "Replacing a book's cover removes the old image file and its thumbnail, rather than leaving them in the uploads folder",
+      "Without a SECRET_KEY setting, the app makes a random key on first start and keeps it in instance/secret_key, rather than using a fixed one published with the code",
+      "The app now runs inside its container as an ordinary user rather than root. It takes over the data folders when it starts; on a host where that isn't possible (a Windows folder under Docker Desktop) it carries on, as those folders are writable anyway. gunicorn is updated to 23.0.0, and saved store pages are no longer copied into the Docker image"
+    ]
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-05",
     "changes": [

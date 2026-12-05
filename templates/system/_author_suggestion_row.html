@@ -10,7 +10,7 @@
         {% if suggestion.evidence %}
         <br><small class="secondary">&ldquo;{{ suggestion.evidence }}&rdquo;
         {% if suggestion.source_url %}
-        &mdash; <a href="{{ suggestion.source_url }}" target="_blank" rel="noopener">source</a>
+        &mdash; <a href="{{ suggestion.source_url|safe_href }}" target="_blank" rel="noopener">source</a>
         {% endif %}
         </small>
         {% endif %}

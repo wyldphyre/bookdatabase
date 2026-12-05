@@ -1,18 +1,19 @@
 import os
 import time
+import secrets
 import logging
-from datetime import date, timedelta
 from urllib.parse import urlparse
-from flask import Flask, g, request, url_for
+from flask import Flask, g, request
 from logging_config import configure_logging, LOG_FILE_NAME
 from models import db
 from database import init_db
 from price_watch import start_price_watch_scheduler
 from release_reminders import start_release_reminder_scheduler
 from series_monitor import start_series_monitor_scheduler
-from utils import THUMB_SUBFOLDER, host_allowed, is_plain_file_name, request_host_name, start_thumbnail_backfill
+from template_helpers import register_template_helpers
+from utils import host_allowed, request_host_name, start_thumbnail_backfill
 
-APP_VERSION = '1.22.0'
+APP_VERSION = '1.23.0'
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger('requests')
@@ -21,15 +22,34 @@ request_logger = logging.getLogger('requests')
 SLOW_REQUEST_SECONDS = 3
 
 
+def _stored_secret_key(instance_path):
+    """The key that signs session cookies when SECRET_KEY isn't set: made
+    once at random and kept in instance/secret_key, so it survives restarts
+    and rebuilds (instance/ is the data volume) without being a value anyone
+    else knows. The fallback used to be a fixed string, and this repository
+    is public."""
+    path = os.path.join(instance_path, 'secret_key')
+    try:
+        with open(path) as f:
+            key = f.read().strip()
+        if key:
+            return key
+    except FileNotFoundError:
+        pass
+    os.makedirs(instance_path, exist_ok=True)
+    key = secrets.token_hex(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(key)
+    logger.info('SECRET_KEY not set: made a random one and saved it in %s', path)
+    return key
+
+
 def create_app():
     app = Flask(__name__)
     configure_logging(os.path.join(app.instance_path, 'logs'))
 
-    _secret_key = os.environ.get('SECRET_KEY')
-    if not _secret_key:
-        logger.warning('SECRET_KEY env var not set — using insecure development default. Set SECRET_KEY for production.')
-        _secret_key = 'dev-secret-key-change-in-production'
-    app.config['SECRET_KEY'] = _secret_key
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or _stored_secret_key(app.instance_path)
     app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///books.db'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['UPLOAD_FOLDER'] = os.path.join(app.static_folder, 'uploads')
@@ -66,25 +86,7 @@ def create_app():
     app.register_blueprint(price_watch_bp)
     app.register_blueprint(api_bp)
 
-    # Context processor
-    @app.context_processor
-    def inject_version():
-        return {'app_version': APP_VERSION}
-
-    @app.template_global('tomorrow')
-    def tomorrow():
-        """Tomorrow as YYYY-MM-DD: the earliest release date a book can be
-        given, being one that isn't out yet."""
-        return (date.today() + timedelta(days=1)).isoformat()
-
-    @app.template_global('cover_thumb_url')
-    def cover_thumb_url(filename):
-        """URL of a cover's thumbnail for list/grid pages, falling back to the
-        original when no thumb exists (small originals never get one)."""
-        if is_plain_file_name(filename) and \
-                os.path.exists(os.path.join(app.config['UPLOAD_FOLDER'], THUMB_SUBFOLDER, filename)):
-            return url_for('static', filename=f'uploads/{THUMB_SUBFOLDER}/{filename}')
-        return url_for('static', filename=f'uploads/{filename}')
+    register_template_helpers(app, APP_VERSION)
 
     # Anything that changes state must have been triggered from a page of this
     # app, not from some other site the browser happens to have open.
@@ -176,49 +178,6 @@ def create_app():
         if not request.path.startswith('/static/'):
             response.headers['Cache-Control'] = 'no-store'
         return response
-
-    # Template filters
-    @app.template_filter('sort_by')
-    def sort_by_filter(items, attribute, default=float('inf')):
-        """Sort items by attribute, treating None as the default value."""
-        return sorted(items, key=lambda x: getattr(x, attribute) if getattr(x, attribute) is not None else default)
-
-    @app.template_filter('unique_series_count')
-    def unique_series_count_filter(books):
-        """Count unique series from a list of books."""
-        series_ids = {book.series_id for book in books if book.series_id is not None}
-        return len(series_ids)
-
-    @app.template_filter('days_since')
-    def days_since_filter(date):
-        """Calculate days since a given date."""
-        if not date:
-            return None
-        from datetime import date as date_type
-        today = date_type.today()
-        if hasattr(date, 'date'):
-            date = date.date()
-        return (today - date).days
-
-    @app.template_filter('days_between')
-    def days_between_filter(start_date, end_date):
-        """Calculate days between two dates."""
-        if not start_date or not end_date:
-            return None
-        if hasattr(start_date, 'date'):
-            start_date = start_date.date()
-        if hasattr(end_date, 'date'):
-            end_date = end_date.date()
-        return (end_date - start_date).days
-
-    @app.template_filter('num')
-    def num_filter(value):
-        """Display a number without trailing .0"""
-        if value is None:
-            return ''
-        if value == int(value):
-            return str(int(value))
-        return str(value)
 
     return app
 

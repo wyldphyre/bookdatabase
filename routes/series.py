@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import subqueryload
 from models import db, Book, Series, Read, Tag, SeriesRelease
 from scrapers import scrape_goodreads_series, scrape_amazon_series, ScrapeBlockedError, UnsafeURLError
-from utils import clean_external_url
+from utils import form_link
 
 series_bp = Blueprint('series', __name__)
 
@@ -118,9 +118,10 @@ def save_series(series):
         return redirect(request.url)
 
     series.number_in_series = request.form.get('number_in_series', type=int) or None
-    series.goodreads_url = clean_external_url(request.form.get('goodreads_url', '').strip()) or None
-    series.amazon_url = clean_external_url(request.form.get('amazon_url', '').strip()) or None
-    series.storygraph_url = clean_external_url(request.form.get('storygraph_url', '').strip()) or None
+    warnings = []
+    series.goodreads_url = form_link(request.form, 'goodreads_url', 'Goodreads link', warnings)
+    series.amazon_url = form_link(request.form, 'amazon_url', 'Amazon link', warnings)
+    series.storygraph_url = form_link(request.form, 'storygraph_url', 'StoryGraph link', warnings)
 
     # Handle tags
     tag_ids = request.form.getlist('tags')
@@ -131,6 +132,8 @@ def save_series(series):
     db.session.commit()
     logger.info('%s series %d %r', 'Added' if is_new else 'Updated', series.id, series.name)
     flash('Series saved successfully', 'success')
+    for message in warnings:
+        flash(message, 'warning')
     return redirect(url_for('series.series_detail', id=series.id))
 
 

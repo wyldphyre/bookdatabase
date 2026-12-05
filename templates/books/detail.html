@@ -27,14 +27,14 @@
                     {% set search_q = (book.title ~ ((' ' ~ book.authors[0].name) if book.authors else ''))|urlencode %}
                     <li>
                         {% if book.amazon_url %}
-                        <a href="{{ book.amazon_url }}" target="_blank" rel="noopener">View on Amazon</a>
+                        <a href="{{ book.amazon_url|safe_href }}" target="_blank" rel="noopener">View on Amazon</a>
                         {% else %}
                         <a href="https://www.amazon.com.au/s?k={{ search_q }}&i=digital-text" target="_blank" rel="noopener">Find on Amazon</a>
                         {% endif %}
                     </li>
                     <li>
                         {% if book.goodreads_url %}
-                        <a href="{{ book.goodreads_url }}" target="_blank" rel="noopener">View on Goodreads</a>
+                        <a href="{{ book.goodreads_url|safe_href }}" target="_blank" rel="noopener">View on Goodreads</a>
                         {% else %}
                         <a href="https://www.goodreads.com/search?q={{ search_q }}" target="_blank" rel="noopener">Find on Goodreads</a>
                         {% endif %}
@@ -42,7 +42,7 @@
                     <li><a href="https://app.thestorygraph.com/browse?search_term={{ search_q }}" target="_blank" rel="noopener">Find on StoryGraph</a></li>
                     <li>
                         {% if book.kobo_url %}
-                        <a href="{{ book.kobo_url }}" target="_blank" rel="noopener">View on Kobo</a>
+                        <a href="{{ book.kobo_url|safe_href }}" target="_blank" rel="noopener">View on Kobo</a>
                         {% else %}
                         <a href="https://www.kobo.com/au/en/search?query={{ search_q }}" target="_blank" rel="noopener">Find on Kobo</a>
                         {% endif %}
