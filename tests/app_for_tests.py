@@ -14,9 +14,9 @@ from template_helpers import register_template_helpers
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def make_test_app(upload_folder=None):
+def make_test_app(upload_folder=None, database_uri='sqlite://'):
     app = Flask('app', root_path=REPO)
-    app.config.update(SQLALCHEMY_DATABASE_URI='sqlite://', SECRET_KEY='test', TESTING=True,
+    app.config.update(SQLALCHEMY_DATABASE_URI=database_uri, SECRET_KEY='test', TESTING=True,
                       UPLOAD_FOLDER=upload_folder or tempfile.mkdtemp(), APP_VERSION='test')
     db.init_app(app)
     from routes.books import books_bp

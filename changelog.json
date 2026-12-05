@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.23.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Importing a backup works again. Since v1.23.0 the app no longer runs as root, and an import unpacked the backup's covers into a folder it no longer had permission to write to, so it stopped with \"Permission denied\" (leaving the library unchanged). The covers are now unpacked into a hidden folder inside the uploads folder, which also makes the final step a quick rename rather than a second copy of every cover"
+    ]
+  },
+  {
     "version": "1.23.0",
     "date": "2026-12-05",
     "changes": [

@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 EXPORT_FORMAT = 'bookdb-export'
 PRE_IMPORT_BACKUP_NAME = 'books_pre_import.db'
 EXPORT_TMP_PREFIX = 'bookdb-export-build-'
+IMPORT_STAGING_PREFIX = '.import-covers-'
 
 # Every table that holds user data, in FK-safe insert order (referenced tables
 # first). Deletes run in reverse. Completeness is asserted against db.metadata
@@ -285,8 +286,15 @@ def apply_import(zip_path, upload_folder):
         _check_cover_names(data)
         covers = _cover_members(zf)
 
-        # Stage covers next to the uploads folder so the final moves are cheap renames
-        staging = tempfile.mkdtemp(prefix='import-covers-', dir=os.path.dirname(upload_folder))
+        # Stage covers in a hidden folder inside the uploads folder. It's the
+        # one place sure to be writable (the app doesn't run as root, so the
+        # folder above it, part of the image, isn't), and on the same
+        # filesystem, so the final moves are renames rather than copies. The
+        # swap below and the thumbnail backfill skip dot-entries. A folder
+        # left by an import that was cut off is cleared first.
+        for leftover in glob.glob(os.path.join(upload_folder, IMPORT_STAGING_PREFIX + '*')):
+            shutil.rmtree(leftover, ignore_errors=True)
+        staging = tempfile.mkdtemp(prefix=IMPORT_STAGING_PREFIX, dir=upload_folder)
         try:
             for arcname, basename in covers:
                 with zf.open(arcname) as src, open(os.path.join(staging, basename), 'wb') as dst:
