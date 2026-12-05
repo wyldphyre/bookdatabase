@@ -146,15 +146,16 @@ def author_quick_add():
     return render_template('books/_author_chip.html', author=author)
 
 
-@authors_bp.route('/authors/lookup-info', endpoint='author_lookup_info')
+@authors_bp.route('/authors/lookup-info', methods=['POST'], endpoint='author_lookup_info')
 def author_lookup_info():
-    """Live gender/pronoun lookup for the author form."""
-    name = request.args.get('name', '').strip()
+    """Live gender/pronoun lookup for the author form. A POST, so only this
+    app's pages can make it fetch the website it's given."""
+    name = request.form.get('name', '').strip()
     if not name:
         return jsonify({'error': 'Enter the author name first'}), 400
 
-    goodreads_url = request.args.get('goodreads_url', '').strip() or None
-    website = request.args.get('website', '').strip() or None
+    goodreads_url = request.form.get('goodreads_url', '').strip() or None
+    website = request.form.get('website', '').strip() or None
 
     try:
         info = lookup_author_info(name, goodreads_url, website)

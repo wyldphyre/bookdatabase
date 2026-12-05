@@ -4,7 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from sqlalchemy import func
 from sqlalchemy.orm import subqueryload
 from models import db, Book, Series, Read, Tag, SeriesRelease
-from scrapers import scrape_goodreads_series, scrape_amazon_series, ScrapeBlockedError
+from scrapers import scrape_goodreads_series, scrape_amazon_series, ScrapeBlockedError, UnsafeURLError
 from utils import clean_external_url
 
 series_bp = Blueprint('series', __name__)
@@ -163,7 +163,7 @@ def series_update_count(id):
             az = scrape_amazon_series(series.amazon_url)
             if az is not None:
                 counts.append(az)
-    except ScrapeBlockedError as e:
+    except (ScrapeBlockedError, UnsafeURLError) as e:
         flash(str(e), 'error')
         return redirect(url_for('series.series_detail', id=id))
 

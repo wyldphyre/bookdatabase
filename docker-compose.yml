@@ -11,4 +11,6 @@ services:
       - PUSHOVER_USER_KEY=${PUSHOVER_USER_KEY:-}
       - PUSHOVER_APP_TOKEN=${PUSHOVER_APP_TOKEN:-}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Extra host names the app answers to (see README, Access Control)
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
     restart: unless-stopped

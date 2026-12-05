@@ -433,14 +433,7 @@
         </header>
         <div id="bundle-add-url-section">
             <label>
-                Source
-                <select id="bundle-add-source" onchange="document.getElementById('bundle-add-url').focus()">
-                    <option value="amazon">Amazon</option>
-                    <option value="goodreads">GoodReads</option>
-                </select>
-            </label>
-            <label>
-                URL
+                Goodreads or Amazon book page URL
                 <input type="url" id="bundle-add-url" placeholder="Paste the URL here...">
             </label>
             <button onclick="submitBundleImport({{ book.id }})">Import from URL</button>
@@ -454,9 +447,8 @@
 <script>
 function submitBundleImport(bundleId) {
     const url = document.getElementById('bundle-add-url').value.trim();
-    const source = document.getElementById('bundle-add-source').value;
     if (!url) { document.getElementById('bundle-add-url').focus(); return; }
-    window.location.href = '{{ url_for("books.book_import") }}?source=' + source + '&url=' + encodeURIComponent(url) + '&parent_id=' + bundleId;
+    postBookImport(url, bundleId);
 }
 document.getElementById('bundle-add-url').addEventListener('keydown', function(e) {
     if (e.key === 'Enter') submitBundleImport({{ book.id }});

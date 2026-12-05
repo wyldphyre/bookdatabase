@@ -412,5 +412,26 @@ if (localStorage.getItem('sidebar-collapsed') === 'true') {
 
 })();
 </script>
+<script>
+// Import a book from its Goodreads or Amazon page link. A POST, not a link to
+// follow: the import fetches the page and may add tags, so it's kept to
+// requests the app's own pages make (see the cross-site check in app.py).
+function postBookImport(url, parentId) {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = {{ url_for('books.book_import')|tojson }};
+    const fields = { url: url };
+    if (parentId) fields.parent_id = parentId;
+    for (const [name, value] of Object.entries(fields)) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 </body>
 </html>

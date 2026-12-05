@@ -27,7 +27,7 @@ from models import (db, Tag, BookFormat, AuthorGender, Series, Author, Book, Rea
                     book_authors, book_tags, author_tags, series_tags)
 from database import (CURRENT_SCHEMA_VERSION, migrate_imported_data, book_from_external_queue_entry,
                       fill_amazon_asins)
-from utils import THUMB_SUBFOLDER
+from utils import THUMB_SUBFOLDER, cover_file_path, is_plain_file_name
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +94,8 @@ def _referenced_covers(book_rows, upload_folder):
     seen = set()
     for row in book_rows:
         filename = row.get('cover_image')
-        if filename and filename not in seen and os.path.isfile(os.path.join(upload_folder, filename)):
+        path = cover_file_path(upload_folder, filename)
+        if path and filename not in seen and os.path.isfile(path):
             seen.add(filename)
             covers.append(filename)
     return covers
@@ -195,6 +196,20 @@ def _cover_members(zf):
     return members
 
 
+def _check_cover_names(data):
+    """Every book's cover must be a plain file name. The covers themselves
+    are checked by _cover_members, but a book's cover_image is what the app
+    later opens, exports and deletes, so a name like '../../app.py' would
+    reach files outside the uploads folder."""
+    books = data.get('book') if isinstance(data, dict) else None
+    if not isinstance(books, list):
+        raise ImportValidationError('The data.json in the zip has no list of books.')
+    for row in books:
+        name = row.get('cover_image') if isinstance(row, dict) else None
+        if name not in (None, '') and not is_plain_file_name(name):
+            raise ImportValidationError(f'Unsafe cover image name in data.json: {name!r}')
+
+
 def validate_import_zip(zip_path):
     """Check the archive is a usable export without touching any data. Returns its manifest."""
     if not zipfile.is_zipfile(zip_path):
@@ -203,11 +218,12 @@ def validate_import_zip(zip_path):
         with zipfile.ZipFile(zip_path) as zf:
             manifest = _load_manifest(zf)
             try:
-                json.loads(zf.read('data.json'))
+                data = json.loads(zf.read('data.json'))
             except KeyError:
                 raise ImportValidationError('Not a Book Database export: no data.json in the zip.')
             except ValueError:
                 raise ImportValidationError('The data.json in the zip is not valid JSON.')
+            _check_cover_names(data)
             _cover_members(zf)
     except (zipfile.BadZipFile, EOFError, zlib.error, OSError) as e:
         # A truncated upload can still pass is_zipfile() (intact end-of-central
@@ -266,6 +282,7 @@ def apply_import(zip_path, upload_folder):
     with zipfile.ZipFile(zip_path) as zf:
         manifest = _load_manifest(zf)
         data = json.loads(zf.read('data.json'))
+        _check_cover_names(data)
         covers = _cover_members(zf)
 
         # Stage covers next to the uploads folder so the final moves are cheap renames

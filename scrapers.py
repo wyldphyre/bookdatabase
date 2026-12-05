@@ -7,7 +7,7 @@ from datetime import date
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
 
-from utils import AMAZON_PRODUCT_PATH
+from utils import AMAZON_PRODUCT_PATH, MAX_REDIRECTS, UnsafeURLError, check_public_url
 
 logger = logging.getLogger(__name__)
 
@@ -109,9 +109,9 @@ def fetch_page(url):
     """Fetch a page with appropriate headers.
 
     Raises ScrapeBlockedError when the site serves a bot challenge or refuses
-    the request, so callers can say so rather than reporting a parse failure."""
-    parsed = urlparse(url)
-
+    the request, so callers can say so rather than reporting a parse failure,
+    and UnsafeURLError for a link that isn't to a public web address (checked
+    again at every redirect), so no link can aim the server at your network."""
     # These describe a plain top-level navigation — someone opening the URL
     # directly, with no page linking to it. Note there is deliberately no
     # Referer: 'Sec-Fetch-Site: none' means exactly "no initiator", so sending
@@ -129,13 +129,26 @@ def fetch_page(url):
         'Sec-Fetch-User': '?1',
         'Cache-Control': 'max-age=0',
     }
-    throttle(parsed.netloc)
     started = time.monotonic()
-    try:
-        response = http_requests.get(url, headers=headers, timeout=15, allow_redirects=True)
-    except http_requests.RequestException as e:
-        logger.warning('Fetching %s failed: %s', url, e)
-        raise
+    # Redirects are followed by hand so each new address is checked before
+    # it's requested; the session carries any cookies a redirect sets, as
+    # requests' own redirect handling would.
+    with http_requests.Session() as session:
+        for _ in range(MAX_REDIRECTS + 1):
+            check_public_url(url)
+            throttle(urlparse(url).netloc)
+            try:
+                response = session.get(url, headers=headers, timeout=15, allow_redirects=False)
+            except http_requests.RequestException as e:
+                logger.warning('Fetching %s failed: %s', url, e)
+                raise
+            location = response.headers.get('location')
+            if not (response.is_redirect and location):
+                break
+            url = urljoin(url, location)
+        else:
+            raise http_requests.TooManyRedirects(f'Too many redirects fetching {url}')
+    parsed = urlparse(url)
     logger.debug('Fetched %s: HTTP %d in %.1f s', url, response.status_code, time.monotonic() - started)
     try:
         _detect_block(response, parsed.netloc)

@@ -59,15 +59,12 @@
 </dialog>
 
 <script>
-let currentSource = '';
-
 function toggleDropdown(btn) {
     const menu = btn.nextElementSibling;
     menu.classList.toggle('show');
 }
 
 function promptImportUrl(source) {
-    currentSource = source;
     const titles = {
         'amazon': 'Import from Amazon',
         'goodreads': 'Import from GoodReads'
@@ -83,7 +80,7 @@ function promptImportUrl(source) {
 function submitImport() {
     const url = document.getElementById('import-url').value;
     if (url) {
-        window.location.href = '{{ url_for("books.book_import") }}?source=' + currentSource + '&url=' + encodeURIComponent(url);
+        postBookImport(url);
     }
 }
 

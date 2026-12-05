@@ -145,7 +145,7 @@ Only JPEG, PNG, GIF and WebP are decoded when building thumbnails. Pillow identi
 
 ## Price Watch
 
-Paste an Amazon Kindle URL on the Price Watch page to start tracking it - no need for the book to already be in your library. A background check runs once a day (there's also a "Check Now" button for an on-demand check), comparing the latest price against the last known price. If it's dropped, you get a Pushover notification; either way the watch's current price is updated. Only the initial and current price are kept, not a full history.
+Paste an Amazon Kindle URL on the Price Watch page to start tracking it - no need for the book to already be in your library. A background check runs once a day (there's also a "Check Prices Now" button for an on-demand check, which runs in the background while the page shows its progress; only one check runs at a time), comparing the latest price against the last known price. If it's dropped, you get a Pushover notification; either way the watch's current price is updated. Only the initial and current price are kept, not a full history.
 
 Requires `PUSHOVER_USER_KEY`/`PUSHOVER_APP_TOKEN` to be set (see [Environment Variables](#environment-variables)) for notifications to actually be sent. Without them the Price Watch page says so in a banner, and drops are still detected but kept as **pending** rather than discarded: each watch remembers the last price you were notified about, and a drop is only marked as notified once Pushover accepts it. A pending drop is flagged on its row and retried on every check, so it arrives as soon as notifications work again - the same applies if Pushover itself is down when a drop is found.
 
@@ -241,6 +241,10 @@ The app has no login: anyone who can reach it on your network can use it. It's b
 
 State-changing requests (anything that isn't a GET) are checked to make sure they came from a page of this app rather than another site. Without that, a malicious page open in your browser could quietly POST to the app's address - deleting books, or triggering the import that replaces the whole database - without the attacker needing any access to your network. Requests that send no `Origin` or `Referer` at all, such as `curl` or a script, are allowed through: a browser can't be made to omit both on a cross-site write, so refusing them would only break local tooling. The one exception is the browser extension's own origin (`chrome-extension://…`), which is accepted on `/api/` only.
 
+The app also only answers to host names that are yours. A hostile page can get round the cross-site check with DNS rebinding: it points its own domain name at your server's address, and the browser then treats the app as part of that page's site. Such requests still carry the hostile domain in their `Host` header, so they're refused. Without any setting the app answers to an IP address, `localhost`, a bare machine name (`http://nas:5001`), and names ending `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain`, none of which an outside site can control. If you reach the app by any other name (your own domain, or a Tailscale `.ts.net` name, say), add it to `ALLOWED_HOSTS`. A request to a name that isn't allowed gets a short message naming it, and the log says the same.
+
+Anything that fetches a web page or image from a link (importing a book from a URL, a cover image URL, price checks, series and author lookups) only fetches public internet addresses, and checks each redirect too, so a link can't point the server at something on your own network.
+
 ## Docker Deployment
 
 ### Environment Variables
@@ -252,10 +256,12 @@ SECRET_KEY=some-random-string
 PUSHOVER_USER_KEY=your-pushover-user-key
 PUSHOVER_APP_TOKEN=your-pushover-application-token
 LOG_LEVEL=INFO
+ALLOWED_HOSTS=books.example.com,.ts.net
 ```
 
 - `SECRET_KEY` - used to sign Flask session cookies. Falls back to an insecure development default (with a startup warning) if unset. **Set this on the production host**: generate one with `python -c "import secrets; print(secrets.token_hex(32))"` and put it in `.env`. Until v1.1.1 the compose files hardcoded a placeholder, which meant the `.env` value was ignored and the startup warning never fired.
 - `PUSHOVER_USER_KEY` / `PUSHOVER_APP_TOKEN` - optional. Required only for [Price Watch](#price-watch) notifications. Get both from [pushover.net](https://pushover.net/) (the user key from your dashboard, the app token by creating an application). When unset, price drops are kept as pending until they can be sent, the Price Watch page shows a warning, and the "Send Test Notification" button on the System page is hidden.
+- `ALLOWED_HOSTS` - optional. Extra host names the app answers to, comma-separated; `.example.com` covers that domain and every name under it. Only needed for a name other than an IP address, a bare machine name, or one ending `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or `.localdomain` (see [A Note on Access Control](#a-note-on-access-control)).
 - `LOG_LEVEL` - optional, `INFO` by default. How much goes in the [log](#logging): `DEBUG`, `INFO`, `WARNING` or `ERROR`.
 
 `docker-compose.yml`/`docker-compose.prod.yml` read these via `${VARNAME}` substitution, which Docker Compose resolves automatically from a `.env` file in the same directory - the compose files themselves never contain real secrets.

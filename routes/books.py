@@ -7,13 +7,13 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.orm import joinedload, subqueryload
 from models import (db, Book, Author, Read, ReadingQueue, BookFormat, Tag, SeriesRelease,
                     PriceWatch, book_tags, NOT_SPECIFIED_FORMAT)
-from utils import (allowed_file, parse_date, parse_float, parse_id_list, validate_rating, fetch_cover_image,
+from utils import (allowed_file, cover_file_path, parse_date, parse_float, parse_id_list, validate_rating, fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
                    MAX_COVER_DOWNLOAD_BYTES)
 import capture
 from scrapers import (scrape_amazon, scrape_goodreads, search_amazon_for_book,
-                      search_goodreads_for_book, ScrapeBlockedError)
+                      search_goodreads_for_book, book_page_parser, ScrapeBlockedError)
 
 books_bp = Blueprint('books', __name__)
 
@@ -345,25 +345,31 @@ def book_bundle_child_search():
     return '\n'.join(rows)
 
 
-@books_bp.route('/books/import', endpoint='book_import')
+@books_bp.route('/books/import', methods=['POST'], endpoint='book_import')
 def book_import():
-    """Import book data from external URLs."""
-    source = request.args.get('source', '')
-    url = clean_external_url(request.args.get('url', '').strip())
-    parent_id = request.args.get('parent_id', type=int)
+    """Import a book's details from its Goodreads or Amazon page, for the Add
+    Book form to open pre-filled.
 
-    if not source or not url:
-        flash('Missing source or URL', 'error')
+    A POST, so it's covered by the cross-site check: it fetches a page and can
+    create tags, which no other website should be able to make it do. And only
+    for a Goodreads or Amazon book page link, so it can't be used to fetch
+    anything else."""
+    url = clean_external_url(request.form.get('url', '').strip())
+    parent_id = request.form.get('parent_id', type=int)
+
+    if not url:
+        flash('Missing URL', 'error')
         return redirect(url_for('books.book_list'))
 
     scrapers = {
         'amazon': scrape_amazon,
         'goodreads': scrape_goodreads,
     }
-
+    # The link decides which site it is, whichever was picked in the menu
+    source, _ = book_page_parser(url)
     scraper = scrapers.get(source)
     if not scraper:
-        flash('Unknown import source', 'error')
+        flash('That isn\'t a link to a book\'s page on Goodreads or Amazon', 'error')
         return redirect(url_for('books.book_list'))
 
     try:
@@ -664,8 +670,8 @@ def book_delete(id):
     book = db.get_or_404(Book, id)
 
     # Delete cover image file if it exists
-    if book.cover_image:
-        cover_path = os.path.join(current_app.config['UPLOAD_FOLDER'], book.cover_image)
+    cover_path = cover_file_path(current_app.config['UPLOAD_FOLDER'], book.cover_image)
+    if cover_path:
         if os.path.exists(cover_path):
             os.remove(cover_path)
         delete_thumbnail(current_app.config['UPLOAD_FOLDER'], book.cover_image)

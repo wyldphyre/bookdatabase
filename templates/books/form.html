@@ -451,19 +451,10 @@
         </div>
 
         <div id="bundle-url-form" hidden style="margin-top: 0.5rem;">
-            <div class="form-grid">
-                <label>
-                    Source
-                    <select id="bundle-import-source" onchange="document.getElementById('bundle-import-url').focus()">
-                        <option value="goodreads">Goodreads</option>
-                        <option value="amazon">Amazon</option>
-                    </select>
-                </label>
-                <label>
-                    URL
-                    <input type="url" id="bundle-import-url" placeholder="https://...">
-                </label>
-            </div>
+            <label>
+                Goodreads or Amazon book page URL
+                <input type="url" id="bundle-import-url" placeholder="https://...">
+            </label>
             <button type="button" onclick="goBundleImport({{ book.id }})">Import Book</button>
         </div>
     </fieldset>
@@ -503,12 +494,9 @@
         if (!f.hidden) document.getElementById('bundle-import-url').focus();
     }
     function goBundleImport(bundleId) {
-        const source = document.getElementById('bundle-import-source').value;
         const url = document.getElementById('bundle-import-url').value.trim();
         if (!url) return;
-        window.location.href = '/books/import?source=' + encodeURIComponent(source) +
-            '&url=' + encodeURIComponent(url) +
-            '&parent_id=' + bundleId;
+        postBookImport(url, bundleId);
     }
     </script>
     {% endif %}

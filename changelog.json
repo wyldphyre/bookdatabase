@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.22.0",
+    "date": "2026-12-05",
+    "changes": [
+      "The app only answers to host names that are yours. Without any setting that's an IP address, localhost, a bare machine name (http://nas:5001), or a name ending .local, .lan, .home, .home.arpa, .internal or .localdomain. Any other name you use for it, such as your own domain or a Tailscale .ts.net name, has to be added to the new ALLOWED_HOSTS setting in .env, or the app, the browser extension and the iOS Shortcut get a message naming it. This stops a hostile web page from using DNS rebinding (pointing its own domain at the app) to get past the check that keeps other sites from changing your library",
+      "Anything that fetches a page or image from a link (importing a book from a URL, cover image links, price checks, series and author lookups) now only fetches public internet addresses, checking each redirect too, so a link can't point the server at your router or anything else on your network. Importing from a URL and the author gender/pronoun lookup can no longer be started by another website, and importing only accepts a link to a book's page on Goodreads or Amazon; the link decides which site it is, so the bundle forms no longer ask",
+      "Importing a backup now refuses one whose books name cover images outside the covers folder. Such a backup could have made the next export include, or deleting a book remove, files elsewhere on the server",
+      "Check Prices Now runs in the background: the Price Watch page shows how far it has got and reloads when it's done. Before, it ran inside the page request, and with enough watches could take longer than the two minutes a request is allowed, restarting the app. The button and the daily check also can't run at the same time any more, which could have sent the same price-drop notification twice"
+    ]
+  },
+  {
     "version": "1.21.1",
     "date": "2026-11-29",
     "changes": [

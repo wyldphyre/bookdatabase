@@ -29,9 +29,13 @@
 </form>
 
 {% if watches %}
+{% if progress %}
+{% include 'price_watch/_check_progress.html' %}
+{% else %}
 <form method="post" action="{{ url_for('price_watch.price_watch_check_now') }}" class="edit-form" style="margin-top: 1rem;">
     <button type="submit" class="outline secondary">Check Prices Now</button>
 </form>
+{% endif %}
 
 <div id="price-watch-list" class="queue-list" style="margin-top: 1rem;">
     {% for watch in watches %}

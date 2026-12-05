@@ -1,0 +1,7 @@
+{# Shown while a price check runs (Check Prices Now, or the daily one), and
+   polled until it's done; the poll's last answer reloads the page. #}
+<p id="price-check-progress" class="secondary" style="margin-top: 1rem;" aria-busy="true"
+   hx-get="{{ url_for('price_watch.price_watch_check_progress') }}" hx-trigger="every 3s" hx-swap="outerHTML">
+    Checking prices&hellip; {{ progress.done }} of {{ progress.total }} done.
+    The page will update when it's finished.
+</p>

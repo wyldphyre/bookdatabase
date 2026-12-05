@@ -95,6 +95,8 @@ def generate_thumbnail(upload_folder, filename):
 
 
 def delete_thumbnail(upload_folder, filename):
+    if not is_plain_file_name(filename):
+        return
     path = thumb_path(upload_folder, filename)
     if os.path.exists(path):
         os.remove(path)
@@ -244,40 +246,62 @@ def clean_external_url(url):
     return url
 
 
-def _is_safe_cover_url(url):
-    """Return True only for public http/https URLs — blocks private/loopback targets."""
+class UnsafeURLError(ValueError):
+    """A URL the app won't fetch: not http/https, or not a public internet address."""
+
+
+def is_public_url(url):
+    """True only for an http/https URL whose host resolves to public internet
+    addresses, and nothing else.
+
+    Every page or image the app fetches from a link goes through this (each
+    redirect too), so a link can't point the server at something on your own
+    network: a router's admin page, another container, the app itself. Every
+    address the name resolves to has to be public, so a name with one public
+    and one private address is refused rather than left to chance."""
     try:
         parsed = urlparse(url)
-        if parsed.scheme not in ('http', 'https'):
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname:
             return False
-        hostname = parsed.hostname
-        if not hostname:
-            return False
-        addr = ipaddress.ip_address(socket.gethostbyname(hostname))
-        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
-            logger.warning('Refused cover URL %s: %s is not a public address', url, addr)
-            return False
-        return True
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80),
+                                   proto=socket.IPPROTO_TCP)
+        for info in infos:
+            addr = ipaddress.ip_address(info[4][0].split('%')[0])
+            if addr.version == 6 and addr.ipv4_mapped:
+                addr = addr.ipv4_mapped
+            if not addr.is_global or addr.is_multicast:
+                logger.warning('Refused URL %s: %s is not a public address', url, addr)
+                return False
+        return bool(infos)
     except Exception:
-        logger.warning('Refused cover URL %s: could not resolve it', url, exc_info=True)
+        logger.warning('Refused URL %s: could not resolve it', url, exc_info=True)
         return False
+
+
+def check_public_url(url):
+    """Raise UnsafeURLError unless is_public_url(url)."""
+    if not is_public_url(url):
+        raise UnsafeURLError(f'Not fetched: {url} isn\'t a public web address')
+
+
+# How many redirects a fetch follows, each one checked like the first
+MAX_REDIRECTS = 5
 
 
 MAX_COVER_DOWNLOAD_BYTES = 10 * 1024 * 1024  # 10MB
 
 
-def fetch_cover_image(url, max_redirects=5):
+def fetch_cover_image(url, max_redirects=MAX_REDIRECTS):
     """Download a cover image, re-validating every redirect hop against
-    _is_safe_cover_url and capping the download size.
+    is_public_url and capping the download size.
 
-    Returns (content_bytes, content_type). Raises ValueError on an unsafe
-    URL / too many redirects / oversized file, and requests exceptions on
-    network errors."""
+    Returns (content_bytes, content_type). Raises ValueError (UnsafeURLError
+    for an address that isn't public) on an unsafe URL / too many redirects /
+    oversized file, and requests exceptions on network errors."""
     import requests
 
     for _ in range(max_redirects + 1):
-        if not _is_safe_cover_url(url):
-            raise ValueError('URL must be a public http/https address')
+        check_public_url(url)
         response = requests.get(url, timeout=10, stream=True, allow_redirects=False)
         if response.is_redirect or response.is_permanent_redirect:
             location = response.headers.get('location')
@@ -297,3 +321,60 @@ def fetch_cover_image(url, max_redirects=5):
         return b''.join(chunks), response.headers.get('content-type', '')
 
     raise ValueError('Too many redirects')
+
+
+def is_plain_file_name(name):
+    """Whether a stored cover name is just a file name in the uploads folder,
+    with no directory part that could lead out of it. Covers the app saves
+    always are; an imported backup's might not be."""
+    return (isinstance(name, str) and name != '' and not name.startswith('.')
+            and '/' not in name and '\\' not in name and '\0' not in name
+            and os.path.basename(name) == name)
+
+
+def cover_file_path(upload_folder, name):
+    """Path of a cover in the uploads folder, or None if the name isn't a
+    plain file name (see is_plain_file_name)."""
+    return os.path.join(upload_folder, name) if is_plain_file_name(name) else None
+
+
+# Host names the app answers to without being told (see host_allowed)
+LOCAL_HOST_SUFFIXES = ('.localhost', '.local', '.lan', '.home', '.home.arpa', '.internal', '.localdomain')
+
+
+def request_host_name(host):
+    """The name part of a Host header: 'nas:5001' -> 'nas', '[::1]:5001' -> '::1'."""
+    host = (host or '').strip().lower()
+    if host.startswith('['):
+        return host[1:host.find(']')] if ']' in host else host[1:]
+    if host.count(':') == 1:
+        host = host.split(':', 1)[0]
+    return host.rstrip('.')
+
+
+def host_allowed(name, extra_hosts=()):
+    """Whether the app should answer a request addressed to this host name.
+
+    The defence against DNS rebinding: a hostile web page can point its own
+    domain name at this app's address, and then the browser treats the app
+    as part of that page's site, passing the cross-site check. Such a request
+    still names the hostile domain in its Host header, so it's refused here.
+
+    Answered without any setting: an IP address, localhost, a bare machine
+    name ("nas"), and names under the local-only suffixes (.local, .lan,
+    .home.arpa and so on), none of which an outside site can control. Any
+    other name has to be listed in extra_hosts (ALLOWED_HOSTS): exactly, or
+    as ".example.com" for that domain and everything under it."""
+    name = (name or '').lower()
+    if not name:
+        return False
+    for entry in extra_hosts:
+        entry = entry.strip().lower()
+        if entry and (name == entry or (entry.startswith('.') and (name.endswith(entry) or name == entry[1:]))):
+            return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    return name == 'localhost' or '.' not in name or name.endswith(LOCAL_HOST_SUFFIXES)

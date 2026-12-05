@@ -11,14 +11,59 @@ CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
 
+# One price check at a time, whether the daily one or Check Prices Now: two
+# running together would each see the same drop and send it twice.
+_check_lock = threading.Lock()
+# Progress of the check in hand, for the Price Watch page
+_progress = {'done': 0, 'total': 0, 'started_at': None}
+_progress_lock = threading.Lock()
+
+
+def price_check_progress():
+    """None when no check is running, else {'done', 'total', 'started_at'}."""
+    if not _check_lock.locked():
+        return None
+    with _progress_lock:
+        return dict(_progress)
+
+
+def start_price_check(app):
+    """Check Prices Now: run a check in the background, since checking every
+    watch takes longer than a request may (gunicorn stops a request after two
+    minutes, taking the whole worker with it). Returns False if a check is
+    already running."""
+    if _check_lock.locked():
+        return False
+    threading.Thread(target=run_price_checks, args=(app,), daemon=True, name='price-check-now').start()
+    return True
+
 
 def run_price_checks(app):
-    """Check every watched price, notify on drops, and record the latest price."""
+    """Check every watched price, notify on drops, and record the latest
+    price. Returns False without checking if another check is running."""
+    if not _check_lock.acquire(blocking=False):
+        logger.info('Price check: skipped, one is already running')
+        return False
+    try:
+        _run_price_checks(app)
+    finally:
+        _check_lock.release()
+    return True
+
+
+def _set_progress(**values):
+    with _progress_lock:
+        _progress.update(values)
+
+
+def _run_price_checks(app):
     with app.app_context():
         watches = PriceWatch.query.all()
+        _set_progress(done=0, total=len(watches), started_at=datetime.now())
         logger.info('Price check: checking %d watched price(s)', len(watches))
         checked = drops = failed = 0
-        for watch in watches:
+        for index, watch in enumerate(watches):
+            _set_progress(done=index)
             try:
                 data = scrape_amazon(watch.amazon_url)
             except ScrapeBlockedError as e:

@@ -59,7 +59,7 @@
                 goodreads_url: document.querySelector('input[name="goodreads_url"]').value,
                 website: document.querySelector('input[name="website"]').value,
             });
-            const resp = await fetch(`{{ url_for('authors.author_lookup_info') }}?${params}`);
+            const resp = await fetch({{ url_for('authors.author_lookup_info')|tojson }}, { method: 'POST', body: params });
             const data = await resp.json();
             if (!resp.ok) {
                 result.textContent = data.error || 'Lookup failed';

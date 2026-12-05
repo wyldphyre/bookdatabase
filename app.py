@@ -10,9 +10,9 @@ from database import init_db
 from price_watch import start_price_watch_scheduler
 from release_reminders import start_release_reminder_scheduler
 from series_monitor import start_series_monitor_scheduler
-from utils import THUMB_SUBFOLDER, start_thumbnail_backfill
+from utils import THUMB_SUBFOLDER, host_allowed, is_plain_file_name, request_host_name, start_thumbnail_backfill
 
-APP_VERSION = '1.21.1'
+APP_VERSION = '1.22.0'
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger('requests')
@@ -36,6 +36,9 @@ def create_app():
     app.config['MAX_CONTENT_LENGTH'] = 512 * 1024 * 1024  # 512MB: import zips carry the full cover library
     app.config['APP_VERSION'] = APP_VERSION
     app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 7 * 24 * 60 * 60  # 1 week, for static assets
+    # Host names to answer to beyond the ones always allowed (see
+    # utils.host_allowed): comma-separated, ".example.com" for a whole domain
+    app.config['ALLOWED_HOSTS'] = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()]
 
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -78,7 +81,8 @@ def create_app():
     def cover_thumb_url(filename):
         """URL of a cover's thumbnail for list/grid pages, falling back to the
         original when no thumb exists (small originals never get one)."""
-        if filename and os.path.exists(os.path.join(app.config['UPLOAD_FOLDER'], THUMB_SUBFOLDER, filename)):
+        if is_plain_file_name(filename) and \
+                os.path.exists(os.path.join(app.config['UPLOAD_FOLDER'], THUMB_SUBFOLDER, filename)):
             return url_for('static', filename=f'uploads/{THUMB_SUBFOLDER}/{filename}')
         return url_for('static', filename=f'uploads/{filename}')
 
@@ -118,6 +122,21 @@ def create_app():
         request_logger.log(level, '%s in %.0f ms%s', response.status_code, seconds * 1000,
                            ' (slow)' if seconds >= SLOW_REQUEST_SECONDS else '')
         return response
+
+    @app.before_request
+    def reject_unknown_host():
+        # The cross-site check below compares a request's Origin with the
+        # address it was sent to. A page using DNS rebinding (pointing its own
+        # domain at this app's address) makes those match, so first refuse any
+        # request addressed to a name this app isn't known by. Before every
+        # other check, and for static files too, so nothing is served to one.
+        name = request_host_name(request.host)
+        if host_allowed(name, app.config['ALLOWED_HOSTS']):
+            return None
+        logger.warning('Refused a request addressed to %r (%s %s); add it to ALLOWED_HOSTS if '
+                       'that is a name you use for this app', name, request.method, request.path)
+        return (f'This app isn\'t set up to answer to the name "{name}". If that\'s a name you use '
+                f'for it, add it to the ALLOWED_HOSTS setting.', 400, {'Content-Type': 'text/plain; charset=utf-8'})
 
     @app.before_request
     def reject_cross_site_writes():

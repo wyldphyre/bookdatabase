@@ -3,8 +3,8 @@ from flask import Blueprint, current_app, render_template, request, redirect, ur
 from sqlalchemy.exc import IntegrityError
 from models import db, PriceWatch, Book
 from utils import amazon_asin, clean_external_url
-from scrapers import scrape_amazon, ScrapeBlockedError
-from price_watch import run_price_checks
+from scrapers import scrape_amazon, ScrapeBlockedError, UnsafeURLError
+from price_watch import start_price_check, price_check_progress
 from notifications import pushover_configured
 
 price_watch_bp = Blueprint('price_watch', __name__)
@@ -21,7 +21,7 @@ def price_watch_list():
     books_by_asin = ({b.amazon_asin: b for b in Book.query.filter(Book.amazon_asin.in_(asins)).all()}
                      if asins else {})
     return render_template('price_watch/list.html', watches=watches, books_by_asin=books_by_asin,
-                           pushover_configured=pushover_configured())
+                           pushover_configured=pushover_configured(), progress=price_check_progress())
 
 
 @price_watch_bp.route('/price-watch/add', methods=['POST'], endpoint='price_watch_add')
@@ -43,7 +43,7 @@ def price_watch_add():
 
     try:
         data = scrape_amazon(url)
-    except ScrapeBlockedError as e:
+    except (ScrapeBlockedError, UnsafeURLError) as e:
         flash(str(e), 'error')
         return redirect(back)
 
@@ -89,7 +89,20 @@ def price_watch_delete(id):
 
 @price_watch_bp.route('/price-watch/check-now', methods=['POST'], endpoint='price_watch_check_now')
 def price_watch_check_now():
-    app = current_app._get_current_object()
-    run_price_checks(app)
-    flash('Price check complete', 'success')
+    """Start checking every price in the background; the page shows its
+    progress and reloads when it's done."""
+    if start_price_check(current_app._get_current_object()):
+        logger.info('Price check started from the Price Watch page')
+    else:
+        flash('A price check is already running', 'warning')
     return redirect(url_for('price_watch.price_watch_list'))
+
+
+@price_watch_bp.route('/price-watch/check-progress', endpoint='price_watch_check_progress')
+def price_watch_check_progress():
+    """Polled while a check runs. Once it has finished, the page reloads to
+    show the new prices."""
+    progress = price_check_progress()
+    if progress is None:
+        return '', 200, {'HX-Refresh': 'true'}
+    return render_template('price_watch/_check_progress.html', progress=progress)
