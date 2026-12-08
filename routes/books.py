@@ -20,23 +20,28 @@ books_bp = Blueprint('books', __name__)
 
 logger = logging.getLogger(__name__)
 
-# A book you were waiting on stays on the dashboard this long after it comes
-# out, as a prompt to buy it, unless you mark it owned first
+# A book with a release date stays on the dashboard this long after it comes
+# out: one you were waiting on as a prompt to buy it (until you mark it owned),
+# a pre-order as a prompt to read it (until you start it)
 OUT_NOW_DAYS = 30
 
 
-def upcoming_releases():
-    """Books not out yet (pre-orders and ones you're waiting on), soonest
-    first, then ones you were waiting on that came out recently and you
-    haven't bought."""
+def dashboard_releases():
+    """The dashboard's Releases list: books that came out in the last
+    OUT_NOW_DAYS and still want something doing (bought, or started), newest
+    first, then books not out yet (pre-orders and ones you're waiting on),
+    soonest first."""
     today = date.today()
-    return (Book.query.options(subqueryload(Book.authors))
-            .filter(Book.release_date.isnot(None),
-                    db.or_(Book.release_date > today,
-                           db.and_(Book.owned.is_(False),
-                                   Book.release_date > today - timedelta(days=OUT_NOW_DAYS))))
-            .order_by(Book.release_date, Book.title)
-            .all())
+    books = (Book.query.options(subqueryload(Book.authors), subqueryload(Book.bundle_children))
+             .filter(Book.release_date.isnot(None),
+                     db.or_(Book.release_date > today,
+                            db.and_(Book.release_date > today - timedelta(days=OUT_NOW_DAYS),
+                                    db.or_(Book.owned.is_(False), ~Book.reads.any()))))
+             .order_by(Book.release_date, Book.title)
+             .all())
+    out_now = [b for b in books if not b.is_unreleased]
+    out_now.sort(key=lambda b: b.release_date, reverse=True)
+    return out_now + [b for b in books if b.is_unreleased]
 
 
 @books_bp.route('/', endpoint='dashboard')
@@ -81,7 +86,8 @@ def dashboard():
                          tab='overview',
                          year=datetime.now().year,
                          new_releases=new_releases,
-                         upcoming=upcoming_releases(),
+                         releases=dashboard_releases(),
+                         today=date.today(),
                          active_reads=active_reads,
                          total_books=total_books,
                          not_owned_count=not_owned_count,

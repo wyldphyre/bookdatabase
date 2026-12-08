@@ -1966,7 +1966,8 @@ button.ellipsis-btn:focus {
     text-align: right;
 }
 
-/* Newly released books found by the series monitor (dashboard) */
+/* Dashboard release lists: books with a release date, and newly released
+   books found by the series monitor */
 .release-list {
     list-style: none;
     margin: 0 0 1.5rem 0;
