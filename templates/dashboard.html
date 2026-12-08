@@ -31,11 +31,11 @@
     </div>
 </div>
 
-{% if upcoming %}
-<h2>Upcoming Releases</h2>
-<p class="secondary">Pre-orders and books you're waiting for. You'll be notified the day each comes out.</p>
+{% if releases %}
+<h2>Releases</h2>
+<p class="secondary">Pre-orders and books you're waiting for, and ones that came out in the last month. You'll be notified the day each comes out.</p>
 <ul class="release-list">
-    {% for book in upcoming %}
+    {% for book in releases %}
     <li class="release-item">
         <div class="release-info">
             <span class="release-title">
@@ -50,7 +50,9 @@
                 out {{ book.release_date.strftime('%a %-d %b %Y') }} &middot;
                 {% set days = book.days_until_release %}{{ 'tomorrow' if days == 1 else 'in ' ~ days ~ ' days' }}
                 {% else %}
-                released {{ book.release_date.strftime('%a %-d %b %Y') }}, not bought yet
+                {% set days = (today - book.release_date).days %}
+                released {{ book.release_date.strftime('%a %-d %b %Y') }}
+                ({{ 'today' if days == 0 else 'yesterday' if days == 1 else days ~ ' days ago' }}){% if not book.owned %}, not bought yet{% endif %}
                 {% endif %}
             </small>
         </div>
@@ -58,6 +60,12 @@
         <form method="post" action="{{ url_for('books.book_mark_owned', id=book.id) }}">
             <button type="submit" class="btn-compact outline secondary"
                     title="{{ "You've pre-ordered it" if book.is_unreleased else "You've bought it" }}">{{ 'Pre-ordered' if book.is_unreleased else 'Bought' }}</button>
+        </form>
+        {% elif not book.is_unreleased and not book.bundle_children %}
+        <form method="post" action="{{ url_for('books.read_add', book_id=book.id) }}">
+            <input type="hidden" name="status" value="Reading">
+            <input type="hidden" name="start_date" value="{{ today.isoformat() }}">
+            <button type="submit" class="btn-compact outline secondary" title="Start a read from today">Start Reading</button>
         </form>
         {% endif %}
     </li>

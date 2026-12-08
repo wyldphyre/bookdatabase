@@ -10,8 +10,9 @@ import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
-from models import db, Book, BookFormat
+from models import db, Book, BookFormat, Read
 import release_reminders
+from routes.books import dashboard_releases, OUT_NOW_DAYS
 from stats import owned_purchases_with_reads
 
 from app_for_tests import make_test_app
@@ -146,6 +147,42 @@ class PreorderStatisticsTest(ReleaseDateTestCase):
         self.assertNotIn(coming.id, books)                 # can't be read yet
         self.assertEqual(books[released.id][0], out)       # available from release day
         self.assertEqual(books[ordinary.id][0], bought)
+
+
+class DashboardReleasesTest(ReleaseDateTestCase):
+    def titles(self):
+        return [b.title for b in dashboard_releases()]
+
+    def test_what_is_listed_and_in_what_order(self):
+        self.add_book('Coming later', TODAY + timedelta(days=20))
+        self.add_book('Coming soon', TODAY + timedelta(days=2), owned=False)
+        self.add_book('Pre-order out', TODAY - timedelta(days=3))
+        self.add_book('Out today', TODAY)
+        self.add_book('Not bought, out', TODAY - timedelta(days=10), owned=False)
+        self.add_book('Out too long ago', TODAY - timedelta(days=OUT_NOW_DAYS))
+        self.add_book('No date')
+        # Just out, newest first, then still to come, soonest first
+        self.assertEqual(self.titles(), ['Out today', 'Pre-order out', 'Not bought, out',
+                                         'Coming soon', 'Coming later'])
+
+    def test_a_released_pre_order_goes_once_started(self):
+        book = self.add_book('Pre-order out', TODAY - timedelta(days=3))
+        self.assertEqual(self.titles(), ['Pre-order out'])
+        db.session.add(Read(book_id=book.id, status='Reading', start_date=datetime.now()))
+        db.session.commit()
+        self.assertEqual(self.titles(), [])
+
+    def test_dashboard_offers_to_start_a_released_pre_order(self):
+        book = self.add_book('Pre-order out', TODAY - timedelta(days=1))
+        page = self.app.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<h2>Releases</h2>', page)
+        self.assertIn(f'action="/books/{book.id}/reads"', page)
+        self.assertIn('(yesterday)', page)
+
+    def test_section_is_hidden_when_empty(self):
+        self.add_book('No date')
+        page = self.app.test_client().get('/').get_data(as_text=True)
+        self.assertNotIn('<h2>Releases</h2>', page)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.24.0",
+    "date": "2026-12-08",
+    "changes": [
+      "The dashboard's Upcoming Releases list is now Releases, and a pre-order that has come out stays on it for 30 days (newest first, above the books still to come) with a Start Reading button, rather than disappearing the day it's released. It leaves the list once you start reading it. Books you were waiting on and haven't bought still show there as before, and each released book now says how many days ago it came out"
+    ]
+  },
+  {
     "version": "1.23.1",
     "date": "2026-12-05",
     "changes": [
