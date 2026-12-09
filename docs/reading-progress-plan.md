@@ -148,17 +148,55 @@ How it was built, where that isn't obvious from the list:
 Later, maybe: drop an epub on the bundle form and extract the start pages in
 the app, folding `omnibus_toc_extractor` in.
 
-## Phase 3: audio
+## Phase 3: journal
+
+A Journal page: your reading activity in date order, newest first, across
+every book. Where the book page's Reading History shows one book's log, this
+shows what you read and when, so a missed or wrong update is easy to spot.
+
+- [ ] Journal page (`/journal`), in the sidebar after To Be Read
+- [ ] Grouped by day, newest first. Each day lists, in time order:
+      - progress updates on books and bundles: the book, where you got to
+        and how far that is from the update before it in the same log
+        ("34% → 62%, +116 pages"), and the note if there is one. For a
+        bundle, which book in it that put you in ("in Fortress Assault, 30%")
+      - reads started, finished and abandoned, from the reads' dates (no
+        time of day: a read's dates have none)
+- [ ] A day's total pages read, where the page counts allow it
+- [ ] The first update of a read counts from 0 only if the read started that
+      day; otherwise there's nothing to measure it from, and no amount is
+      shown (tracking started partway through the book)
+- [ ] An update further back than the one before it shows as going back,
+      and isn't taken off the day's total
+- [ ] A month at a time, with earlier/later links, so the page stays quick
+      however long the history gets. Reads from before the log existed
+      still appear, as started and finished
+- [ ] Each entry links to its book; updates have Edit and delete, as on the
+      book page, with changes coming back to the Journal
+- [ ] Add a missed update from the Journal: choose the book (one being read,
+      or a bundle), then the same form as the book page's + Log Progress
+- [ ] Tests; changelog entry
+
+To decide when building:
+- The name: Journal, Reading Log or Activity
+- Whether a quiet day (nothing logged) shows at all; a streak or calendar
+  (Phase 5) would want them, a list probably doesn't
+- Whether to filter by book or format, or leave that to the book page
+- `ReadingProgress.logged_at` isn't indexed. Every value differs, so an index
+  would suit a month's range query, but check the plan SQLite picks with the
+  real data first
+
+## Phase 4: audio
 
 - [ ] Length of an audiobook on the book (hours and minutes)
 - [ ] Log entries in hours and minutes (a third unit), and a percentage shown
       as a time for an audiobook
 - [ ] Book form, display and backup export/import of the length
 
-## Phase 4: extras (pick from as wanted)
+## Phase 5: extras (pick from as wanted)
 
 - [ ] Pace and estimated days left, from recent entries
 - [ ] Chart of position over time on the book page
-- [ ] Calendar of reading days / streaks
+- [ ] Calendar of reading days / streaks (could be a view of the Journal)
 - [ ] Pages read per day/month in the statistics, from the log
 - [ ] Progress endpoint in `routes/api.py` for an iOS Shortcut
