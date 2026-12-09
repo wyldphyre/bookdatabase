@@ -92,35 +92,58 @@ How it was built, where that isn't obvious from the list:
 - An entry's date has to fall within its read (from its start date to its
   finish date). The read isn't changed to fit.
 
-## Phase 2: bundles (replaces OmniTrack)
+## Phase 2: bundles (replaces OmniTrack) (done in v1.25.0)
 
-- [ ] Start page within the bundle for each book in it (a new column on the
+- [x] Start page within the bundle for each book in it (a new column on the
       child book). A book ends the page before the next one starts; the last
       ends at the bundle's page count. Pages before the first start are front
       matter and belong to no book
-- [ ] Bundle form: enter the start pages, checking they rise in order and
+- [x] Bundle form: enter the start pages, checking they rise in order and
       don't exceed the bundle's page count
-- [ ] Import start pages from the extractor's JSON (match books by series
+- [x] Import start pages from the extractor's JSON (match books by series
       number/order, show the match before saving)
-- [ ] Log entries on a bundle record the bundle's position. Each book's
+- [x] Log entries on a bundle record the bundle's position. Each book's
       progress is worked out from it, never stored. Bundles still don't get
       their own read; their books do
-- [ ] Each book's progress as a percentage (for entering in StoryGraph) and in
+- [x] Each book's progress as a percentage (for entering in StoryGraph) and in
       its own pages (its percentage × its own page count)
-- [ ] An entry past a book's end asks to complete that book's read
-- [ ] An entry inside a book with no read asks to start it. If the answer is
+- [x] An entry past a book's end asks to complete that book's read
+- [x] An entry inside a book with no read asks to start it. If the answer is
       no (the overflow was percentage rounding), the book shows as not
       started. Possibly ask only when within one percentage step of the
       boundary, and start without asking beyond that; decide when building
-- [ ] A "finished this book" action before the boundary, for afterwords and
+- [x] A "finished this book" action before the boundary, for afterwords and
       preview chapters that sit inside a book's page range
-- [ ] An entry that skips right over a book asks to confirm (or set real
+- [x] An entry that skips right over a book asks to confirm (or set real
       dates for) that book's start and finish
-- [ ] Dashboard: the current book's bar plus a thin bundle bar split into one
+- [x] Dashboard: the current book's bar plus a thin bundle bar split into one
       segment per book
-- [ ] Backup export/import includes the start pages
-- [ ] Tests; changelog entry
-- [ ] Stop using OmniTrack
+- [x] Backup export/import includes the start pages
+- [x] Tests; changelog entry
+- [ ] Stop using OmniTrack (yours, once it has been used for a while)
+
+How it was built, where that isn't obvious from the list:
+- A bundle's entries are `ReadingProgress` rows with `bundle_id` and no
+  `read_id` (`Book.bundle_progress`); schema v19 rebuilt the v1.25.0 table to
+  allow that. Start pages are `Book.bundle_start_page`, cleared when a book
+  leaves its bundle. `Book.bundle_ranges` places the books; `bundle_progress.py`
+  works out the questions.
+- Start pages are set on the bundle's page (Books in this Bundle, Start
+  Pages…) rather than the edit form, along with the bundle's page count,
+  which the extractor's file can change: its start pages are counted in its
+  own total, which may not match the page count from Amazon.
+- Start pages only have to be different and within the bundle; the ranges
+  follow them in page order, whatever the series numbers.
+- Crossing into a book always asks. Within one percent of the book's start
+  (percentages only; a page number is exact) the suggested answer is "not
+  started"; further in, "started".
+- "Finished this book" before the boundary is the existing Complete button.
+  Nothing is then asked about that book for updates still within it.
+- The questions show in the dashboard card (or as a page, from the bundle's
+  page); once answered, the dashboard reloads, since which cards it shows
+  may have changed.
+- A book in a bundle is logged on the bundle everywhere: its header box and
+  its Reading History's + Log Progress (a link to the bundle's).
 
 Later, maybe: drop an epub on the bundle form and extract the start pages in
 the app, folding `omnibus_toc_extractor` in.

@@ -1,0 +1,31 @@
+{# A bundle's progress, in its page header: how far through the bundle, which
+   book that puts you in, and a box to log where you are now. Logging is
+   also how a book in the bundle gets started: an update that lands in a
+   book you aren't reading asks whether you've started it. Expects `bundle`. #}
+{% from 'books/_progress.html' import position, bundle_bar %}
+{% set latest = bundle.latest_bundle_progress %}
+{% set unit = bundle.bundle_progress_unit %}
+<div class="read-progress" id="bundle-progress-{{ bundle.id }}">
+    {% if latest %}
+    {{ bundle_bar(bundle, latest) }}
+    <p class="read-progress-position">{{ position(latest) }}</p>
+    {% set place = bundle.bundle_range_at(latest.position_page) %}
+    {% if place %}
+    <p class="read-progress-position">In <a href="{{ url_for('books.book_detail', id=place.child.id) }}">{{ place.child.title }}</a>:
+        {{ (place.fraction_at(latest.position_page) * 100)|round|int }}%</p>
+    {% endif %}
+    {% endif %}
+    {% if not bundle.bundle_ranges %}
+    <p class="secondary">Set where each book starts (on the Book Details tab) to see how far through each one you are</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('books.progress_add', book_id=bundle.id) }}" class="progress-quick">
+        <input type="hidden" name="unit" value="{{ unit }}">
+        {% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
+        <input type="number" name="value" required min="0"
+               {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if bundle.page_count %}max="{{ bundle.page_count }}"{% endif %} step="1" inputmode="numeric"{% endif %}
+               placeholder="{{ latest.value|num if latest else '0' }}"
+               aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ bundle.title }}">
+        {% if unit == 'percent' %}<span class="progress-unit">%</span>{% endif %}
+        <button type="submit" class="btn-compact">Log</button>
+    </form>
+</div>

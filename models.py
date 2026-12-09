@@ -2,6 +2,7 @@ import re
 from datetime import date, datetime
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event
+from sqlalchemy.orm.attributes import NO_VALUE, NEVER_SET
 
 from utils import amazon_asin as _amazon_asin
 
@@ -193,6 +194,12 @@ class Book(db.Model):
     # When you were notified it was out, so each release is announced once.
     # Cleared when the date changes, so a delayed release is announced again.
     release_notified_at = db.Column(db.DateTime)
+    # For a book in a bundle: the page of the bundle it starts on. It runs to
+    # the page before the next book's start, or to the end of the bundle. Its
+    # own page_count is its standalone edition's, which seldom matches its
+    # share of the bundle, so this is what places it. Cleared when the book
+    # leaves the bundle.
+    bundle_start_page = db.Column(db.Integer)
 
     authors = db.relationship('Author', secondary=book_authors, back_populates='books')
     tags = db.relationship('Tag', secondary=book_tags, back_populates='books')
@@ -296,6 +303,66 @@ class Book(db.Model):
         return None
 
     @property
+    def ordered_bundle_children(self):
+        """The books in this bundle in series order (unnumbered ones last, by
+        title): the order they're read in, and the order an extractor file
+        lists them in."""
+        return sorted(self.bundle_children,
+                      key=lambda c: (c.series_number is None, c.series_number or 0, c.title.lower()))
+
+    @property
+    def bundle_ranges(self):
+        """Where each book in this bundle sits in it, in page order. Only books
+        with a start page are placed; none are without the bundle's page count."""
+        if not self.page_count:
+            return []
+        placed = sorted((c for c in self.bundle_children if c.bundle_start_page),
+                        key=lambda c: c.bundle_start_page)
+        return [BundleRange(child, child.bundle_start_page,
+                            placed[i + 1].bundle_start_page - 1 if i + 1 < len(placed) else self.page_count)
+                for i, child in enumerate(placed)]
+
+    @property
+    def latest_bundle_progress(self):
+        return self.bundle_progress[-1] if self.bundle_progress else None
+
+    @property
+    def bundle_progress_unit(self):
+        """The unit the next update on this bundle is entered in."""
+        latest = self.latest_bundle_progress
+        return latest.unit if latest else self.default_progress_unit
+
+    @property
+    def bundle_position(self):
+        """The page of this bundle its latest progress update puts you at, or
+        None."""
+        latest = self.latest_bundle_progress
+        return latest.position_page if latest else None
+
+    def bundle_range_at(self, page):
+        """The place of the book in this bundle that being at `page` puts you
+        in, or None (front matter, or no start pages)."""
+        if page is None:
+            return None
+        return next((r for r in self.bundle_ranges if r.contains(page)), None)
+
+    @property
+    def bundle_range(self):
+        """This book's place in its bundle, or None if it hasn't one."""
+        if self.parent is None or not self.bundle_start_page:
+            return None
+        return next((r for r in self.parent.bundle_ranges if r.child is self), None)
+
+    @property
+    def progress_in_bundle(self):
+        """How far through this book its bundle's latest progress update puts
+        you, 0 to 1; None if that can't be told (not in a bundle, no start
+        page, or nothing logged on the bundle)."""
+        place = self.bundle_range
+        position = self.parent.bundle_position if place else None
+        return None if position is None else place.fraction_at(position)
+
+    @property
     def default_progress_unit(self):
         """How progress is first entered: pages for a printed book or comic
         with a page count (they show page numbers), percent otherwise
@@ -337,6 +404,31 @@ class Read(db.Model):
         return latest.unit if latest else self.book.default_progress_unit
 
 
+class BundleRange:
+    """A book's pages within a bundle, first to last."""
+
+    def __init__(self, child, first, last):
+        self.child, self.first, self.last = child, first, last
+
+    @property
+    def length(self):
+        return self.last - self.first + 1
+
+    def contains(self, page):
+        """Whether being at `page` of the bundle puts you in this book. A
+        percentage gives a page between two whole ones, so this runs up to
+        the next book's first page."""
+        return self.first <= page < self.last + 1
+
+    def fraction_at(self, page):
+        """How far through this book being at `page` of the bundle puts you."""
+        return min(max(page - self.first + 1, 0), self.length) / self.length
+
+    def start_percent(self, total):
+        """Where this book starts, as a percentage of the bundle."""
+        return (self.first - 1) / total * 100
+
+
 # How a progress entry was entered
 PROGRESS_UNITS = ('percent', 'page')
 # Formats that show page numbers rather than a percentage
@@ -352,13 +444,43 @@ class ReadingProgress(db.Model):
     The value is kept as it was entered. The other figure (the page for a
     percentage, the percentage for a page) is worked out when shown, so it
     follows a corrected page count, and a whole-number e-reader percentage
-    isn't stored as an exact page."""
+    isn't stored as an exact page.
+
+    An entry belongs to a read, or (with no read) to a bundle: a bundle has no
+    reads of its own, and its position is logged whichever of its books is
+    being read, or none. How far through each book that puts you is worked
+    out from the books' start pages, never stored."""
     id = db.Column(db.Integer, primary_key=True)
-    read_id = db.Column(db.Integer, db.ForeignKey('read.id'), nullable=False, index=True)
+    read_id = db.Column(db.Integer, db.ForeignKey('read.id'), index=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('book.id'), index=True)
     logged_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
     unit = db.Column(db.String(10), nullable=False)        # one of PROGRESS_UNITS
     value = db.Column(db.Float, nullable=False)
     note = db.Column(db.String(500))
+
+    # Oldest first, as Read.progress
+    bundle = db.relationship('Book', backref=db.backref(
+        'bundle_progress', lazy=True, cascade='all, delete-orphan',
+        order_by='[ReadingProgress.logged_at, ReadingProgress.id]'))
+
+    @property
+    def book(self):
+        """The book (or bundle) the position is in."""
+        return self.bundle if self.bundle_id is not None or self.read is None else self.read.book
+
+    @property
+    def entries(self):
+        """Every entry in the same log as this one, oldest first."""
+        return self.bundle.bundle_progress if self.read is None else self.read.progress
+
+    @property
+    def position_page(self):
+        """The page this entry puts you at, as a number that can fall between
+        pages (a percentage of the page count); None without a page count."""
+        if self.unit == 'page':
+            return self.value
+        pages = self.book.page_count
+        return self.value / 100 * pages if pages else None
 
     @property
     def fraction(self):
@@ -366,7 +488,7 @@ class ReadingProgress(db.Model):
         count to measure it against."""
         if self.unit == 'percent':
             return self.value / 100
-        pages = self.read.book.page_count
+        pages = self.book.page_count
         return min(self.value / pages, 1.0) if pages else None
 
     @property
@@ -376,10 +498,8 @@ class ReadingProgress(db.Model):
 
     @property
     def page(self):
-        if self.unit == 'page':
-            return int(self.value)
-        pages = self.read.book.page_count
-        return round(self.value / 100 * pages) if pages else None
+        position = self.position_page
+        return None if position is None else round(position)
 
     @property
     def is_finished(self):
@@ -479,6 +599,14 @@ class PriceWatch(db.Model):
 @event.listens_for(Book.amazon_url, 'set')
 def _sync_book_asin(book, value, oldvalue, initiator):
     book.amazon_asin = _amazon_asin(value)
+
+
+@event.listens_for(Book.parent_id, 'set', active_history=True)
+def _leave_bundle(book, value, oldvalue, initiator):
+    """A book's start page is a page of the bundle it was in; it means
+    nothing in another bundle or none."""
+    if oldvalue is not None and oldvalue is not NO_VALUE and oldvalue is not NEVER_SET and value != oldvalue:
+        book.bundle_start_page = None
 
 
 @event.listens_for(PriceWatch.amazon_url, 'set')

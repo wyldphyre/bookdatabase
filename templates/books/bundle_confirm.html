@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{# The questions an update on a bundle asks before it's saved, from the
+   bundle's page (books/_bundle_confirm.html is the dashboard card's). #}
+{% from 'books/_progress.html' import bundle_questions %}
+
+{% block title %}Log Progress - {{ bundle.title }} - Book Database{% endblock %}
+
+{% block page_heading %}Log Progress{% endblock %}
+
+{% block content %}
+<article class="bordered-article">
+    <form method="post" action="{{ url_for('books.progress_add', book_id=bundle.id) }}" class="bundle-questions">
+        {{ bundle_questions(bundle, questions, fields, form) }}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save</button>
+            <a href="{{ url_for('books.book_detail', id=bundle.id, tab=form.get('tab')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
+        </div>
+    </form>
+</article>
+{% endblock %}

@@ -5,12 +5,37 @@
    to replace itself, so the card row keeps its scroll position; and in the
    book page's header (source 'book'), as an ordinary form.
 
+   For a book in a bundle, its progress comes from where you are in the
+   bundle, and the box logs the bundle's position, as that's what an
+   e-reader shows for it.
+
    Expects `read` and `source`; `errors` and `notice` come back from a save. #}
-{% from 'books/_progress.html' import position %}
-{% set latest = read.latest_progress %}
-{% set unit = read.progress_unit %}
-{% set pages = read.book.page_count %}
+{% from 'books/_progress.html' import position, bundle_bar %}
+{% set book = read.book %}
+{% set bundle = book.parent %}
 <div class="read-progress" id="read-progress-{{ read.id }}">
+    {% if bundle %}
+    {% set target = bundle %}
+    {% set latest = bundle.latest_bundle_progress %}
+    {% set unit = bundle.bundle_progress_unit %}
+    {% set fraction = book.progress_in_bundle %}
+    {% if fraction is not none %}
+    <progress value="{{ fraction * 100 }}" max="100"></progress>
+    <p class="read-progress-position">{{ (fraction * 100)|round|int }}%{% if book.page_count %} <span class="secondary">&middot; &asymp; p. {{ (fraction * book.page_count)|round|int }} of {{ book.page_count }}</span>{% endif %}</p>
+    {% if fraction >= 1 %}
+    <p class="read-progress-done">At the end: mark it complete?</p>
+    {% endif %}
+    {% elif not book.bundle_range %}
+    <p class="secondary">Set where this book starts in <a href="{{ url_for('books.book_detail', id=bundle.id) }}">its bundle</a> to see how far through it you are</p>
+    {% endif %}
+    {% if latest %}
+    {{ bundle_bar(bundle, latest) }}
+    <p class="read-progress-bundle">Bundle: {{ position(latest) }}</p>
+    {% endif %}
+    {% else %}
+    {% set target = book %}
+    {% set latest = read.latest_progress %}
+    {% set unit = read.progress_unit %}
     {% if latest %}
     <progress value="{{ latest.percent if latest.percent is not none else 0 }}" max="100"></progress>
     <p class="read-progress-position">{{ position(latest) }}</p>
@@ -18,17 +43,18 @@
     <p class="read-progress-done">At the end: mark it complete?</p>
     {% endif %}
     {% endif %}
-    <form method="post" action="{{ url_for('books.progress_add', book_id=read.book_id) }}" class="progress-quick"
-          {% if source == 'dashboard' %}hx-post="{{ url_for('books.progress_add', book_id=read.book_id) }}"
+    {% endif %}
+    <form method="post" action="{{ url_for('books.progress_add', book_id=target.id) }}" class="progress-quick"
+          {% if source == 'dashboard' %}hx-post="{{ url_for('books.progress_add', book_id=target.id) }}"
           hx-target="#read-progress-{{ read.id }}" hx-swap="outerHTML"{% endif %}>
         <input type="hidden" name="read_id" value="{{ read.id }}">
         <input type="hidden" name="unit" value="{{ unit }}">
         {% if source == 'dashboard' %}<input type="hidden" name="source" value="dashboard">{% endif %}
         {% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
         <input type="number" name="value" required min="0"
-               {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if pages %}max="{{ pages }}"{% endif %} step="1" inputmode="numeric"{% endif %}
+               {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if target.page_count %}max="{{ target.page_count }}"{% endif %} step="1" inputmode="numeric"{% endif %}
                placeholder="{{ latest.value|num if latest else '0' }}"
-               aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ read.book.title }}">
+               aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ target.title }}">
         {% if unit == 'percent' %}<span class="progress-unit">%</span>{% endif %}
         <button type="submit" class="btn-compact">Log</button>
     </form>

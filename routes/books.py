@@ -13,6 +13,8 @@ from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_f
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
                    MAX_COVER_DOWNLOAD_BYTES)
+import bundle_progress
+from bundle_progress import start_of_day
 import capture
 from scrapers import (scrape_amazon, scrape_goodreads, search_amazon_for_book,
                       search_goodreads_for_book, book_page_parser, ScrapeBlockedError)
@@ -54,7 +56,10 @@ def dashboard():
         joinedload(Read.book).subqueryload(Book.authors),
         joinedload(Read.book).joinedload(Book.series),
         joinedload(Read.book).joinedload(Book.format),
-        subqueryload(Read.progress)
+        subqueryload(Read.progress),
+        # A book in a bundle shows its progress through the bundle
+        joinedload(Read.book).joinedload(Book.parent).subqueryload(Book.bundle_progress),
+        joinedload(Read.book).joinedload(Book.parent).subqueryload(Book.bundle_children)
     ).filter_by(status='Reading').order_by(Read.start_date.desc()).all()
     total_books = Book.query.filter(Book.owned.is_(True)).count()
     not_owned_count = Book.query.filter(Book.owned.is_(False)).count()
@@ -761,10 +766,12 @@ def book_delete(id):
     for child in list(book.bundle_children):
         child.parent_id = None
 
-    # Delete associated reads (and their progress logs) and reading queue
-    # entries. Bulk deletes skip the relationship cascade, so the logs go first.
+    # Delete associated reads (and their progress logs, and a bundle's own
+    # log) and reading queue entries. Bulk deletes skip the relationship
+    # cascade, so the logs go first.
     ReadingProgress.query.filter(
         ReadingProgress.read_id.in_(db.session.query(Read.id).filter_by(book_id=id))
+        | (ReadingProgress.bundle_id == id)
     ).delete(synchronize_session=False)
     Read.query.filter_by(book_id=id).delete()
     ReadingQueue.query.filter_by(book_id=id).delete()
@@ -907,7 +914,9 @@ def read_abandon(id):
     return redirect(url_for('books.book_detail', id=read.book_id, tab=_active_tab()))
 
 
-# Reading progress: a log of where you are in a read. See ReadingProgress.
+# Reading progress: a log of where you are in a read, or in a bundle. See
+# ReadingProgress, and bundle_progress for what an update on a bundle can do
+# to the reads of the books in it.
 
 def _parse_logged_at(text):
     """A date and time from a datetime-local input, or None."""
@@ -922,13 +931,20 @@ def _parse_logged_at(text):
 def _progress_from_form(form, book, read, entry=None):
     """A progress entry's fields from a submitted form, checked.
 
-    `read` is the read the entry belongs to, or None when the entry is to
-    start one; `entry` is the entry being edited, whose values stand in for
+    `book` is the book (or bundle) the position is in. `read` is the read the
+    entry belongs to, or None for a bundle's entry or one that is to start a
+    read; `entry` is the entry being edited, whose values stand in for
     anything the form leaves out. Returns (fields, page_count, errors), where
     page_count is a page count entered for a book that had none, to be saved
     along with the entry."""
     errors = []
-    unit = form.get('unit') or (entry.unit if entry else read.progress_unit if read else book.default_progress_unit)
+    if entry:
+        default_unit = entry.unit
+    elif read:
+        default_unit = read.progress_unit
+    else:
+        default_unit = book.bundle_progress_unit if book.bundle_children else book.default_progress_unit
+    unit = form.get('unit') or default_unit
     if unit not in PROGRESS_UNITS:
         return None, None, ['Progress is entered as a percentage or a page number']
 
@@ -984,7 +1000,7 @@ def _position_label(entry):
 def _behind_notice(entry):
     """A word when an entry puts you further back than the one before it.
     It's saved anyway, as going back happens, but it may be a typo."""
-    entries = entry.read.progress
+    entries = entry.entries
     index = entries.index(entry)
     if index == 0:
         return None
@@ -998,8 +1014,11 @@ def _behind_notice(entry):
 @books_bp.route('/books/<int:book_id>/progress', methods=['POST'], endpoint='progress_add')
 def progress_add(book_id):
     """Log where you are in a book, on its active read. With start=1 and no
-    active read, a read is started first, dated the day of the entry."""
+    active read, a read is started first, dated the day of the entry. On a
+    bundle, the update is logged on the bundle (see _bundle_progress_add)."""
     book = db.get_or_404(Book, book_id)
+    if book.bundle_children:
+        return _bundle_progress_add(book)
     from_dashboard = request.form.get('source') == 'dashboard'
     htmx = bool(request.headers.get('HX-Request'))
     back = (url_for('books.dashboard') if from_dashboard
@@ -1015,8 +1034,6 @@ def progress_add(book_id):
             flash(error, 'error')
         return redirect(back)
 
-    if book.bundle_children:
-        return refused(["A bundle's progress is logged on the book in it you're reading"])
     wanted = request.form.get('read_id', type=int)
     if wanted is not None and (read is None or read.id != wanted):
         # Finished (or replaced) in another tab since this page was loaded
@@ -1035,8 +1052,7 @@ def progress_add(book_id):
         book.page_count = page_count
     started = read is None
     if started:
-        read = Read(book=book, status='Reading',
-                    start_date=datetime.combine(fields['logged_at'].date(), datetime.min.time()))
+        read = Read(book=book, status='Reading', start_date=start_of_day(fields['logged_at']))
         db.session.add(read)
         _read_started(book)
     entry = ReadingProgress(read=read, **fields)
@@ -1053,18 +1069,106 @@ def progress_add(book_id):
     return redirect(back)
 
 
+def _bundle_progress_add(bundle):
+    """Log where you are in a bundle.
+
+    If the update moves you past the end of a book, into one, or over one,
+    you're asked first (bundle_progress.questions): the form comes back with
+    the questions and the update in hidden fields, and is sent again with
+    confirmed=1 and the boxes you left ticked. The reads are then changed to
+    match and the update saved.
+
+    From a dashboard card (one of the bundle's books being read) it all
+    happens in the card; `read_id` is that card's read."""
+    from_dashboard = request.form.get('source') == 'dashboard'
+    htmx = bool(request.headers.get('HX-Request'))
+    back = (url_for('books.dashboard') if from_dashboard
+            else url_for('books.book_detail', id=bundle.id, tab=_active_tab()))
+    card_read = db.session.get(Read, request.form.get('read_id', type=int) or 0) if from_dashboard else None
+    if card_read is not None and card_read.status != 'Reading':
+        card_read = None
+    if htmx and card_read is None:
+        flash("That read isn't the current one any more, so the progress wasn't saved", 'error')
+        return '', 200, {'HX-Refresh': 'true'}
+
+    fields, page_count, errors = _progress_from_form(request.form, bundle, None)
+    if errors:
+        if htmx:
+            return render_template('books/_read_progress.html', read=card_read, source='dashboard', errors=errors)
+        for error in errors:
+            flash(error, 'error')
+        return redirect(back)
+
+    total = page_count or bundle.page_count
+    position = fields['value'] if fields['unit'] == 'page' else (fields['value'] / 100 * total if total else None)
+    asked = bundle_progress.questions(bundle, position, fields['unit'], fields['logged_at'])
+    if asked and request.form.get('confirmed') != '1':
+        view = dict(bundle=bundle, questions=asked, form=request.form, fields=fields,
+                    position=position, total=total, card_read=card_read, source=request.form.get('source'))
+        if htmx:
+            return render_template('books/_bundle_confirm.html', **view)
+        return render_template('books/bundle_confirm.html', **view)
+
+    if page_count:
+        bundle.page_count = page_count
+    entry = ReadingProgress(bundle=bundle, **fields)
+    db.session.add(entry)
+    changed = []
+    for question in asked:
+        if not request.form.get(question.key):
+            continue
+        child = question.child
+        if question.kind == 'complete':
+            question.read.status = 'Completed'
+            question.read.finish_date = fields['logged_at']
+            changed.append(f'finished {child.title}')
+        elif question.kind == 'skipped':
+            db.session.add(Read(book=child, status='Completed', start_date=start_of_day(question.since),
+                                finish_date=fields['logged_at']))
+            changed.append(f'read {child.title}')
+        else:
+            db.session.add(Read(book=child, status='Reading', start_date=start_of_day(fields['logged_at'])))
+            _read_started(child)
+            changed.append(f'started {child.title}')
+    db.session.commit()
+    notice = _behind_notice(entry)
+
+    message = f'Progress saved: {_position_label(entry)}'
+    if changed:
+        message += '. You ' + ', '.join(changed)
+    if htmx and not changed:
+        return render_template('books/_read_progress.html', read=card_read, source='dashboard', notice=notice)
+    flash(message, 'success')
+    if notice:
+        flash(notice, 'warning')
+    if htmx:
+        # Changing which books are being read changes the dashboard's cards
+        return '', 200, {'HX-Refresh': 'true'}
+    return redirect(back)
+
+
+@books_bp.route('/reads/<int:id>/progress', endpoint='progress_block')
+def progress_block(id):
+    """A dashboard card's progress block, as it is now: what Cancel puts back
+    in place of the questions an update on a bundle asks."""
+    read = db.get_or_404(Read, id)
+    return render_template('books/_read_progress.html', read=read, source='dashboard')
+
+
 @books_bp.route('/progress/<int:id>', methods=['POST'], endpoint='progress_update')
 def progress_update(id):
+    """Fix an entry. Its read's dates and status are left as they are, and on
+    a bundle nothing is asked: fixing the log never rewrites reads."""
     entry = db.get_or_404(ReadingProgress, id)
-    read = entry.read
-    back = url_for('books.book_detail', id=read.book_id, tab=_active_tab())
-    fields, page_count, errors = _progress_from_form(request.form, read.book, read, entry=entry)
+    book = entry.book
+    back = url_for('books.book_detail', id=book.id, tab=_active_tab())
+    fields, page_count, errors = _progress_from_form(request.form, book, entry.read, entry=entry)
     if errors:
         for error in errors:
             flash(error, 'error')
         return redirect(back)
     if page_count:
-        read.book.page_count = page_count
+        book.page_count = page_count
     for name, value in fields.items():
         setattr(entry, name, value)
     db.session.commit()
@@ -1078,7 +1182,7 @@ def progress_update(id):
 @books_bp.route('/progress/<int:id>/delete', methods=['DELETE', 'POST'], endpoint='progress_delete')
 def progress_delete(id):
     entry = db.get_or_404(ReadingProgress, id)
-    book_id = entry.read.book_id
+    book_id = entry.book.id
     db.session.delete(entry)
     db.session.commit()
     flash('Progress update deleted', 'success')
@@ -1086,3 +1190,51 @@ def progress_delete(id):
     if request.headers.get('HX-Request'):
         return '', 200, {'HX-Redirect': target}
     return redirect(target)
+
+
+@books_bp.route('/books/<int:id>/bundle-start-pages', methods=['POST'], endpoint='bundle_start_pages')
+def bundle_start_pages(id):
+    """Save the page of the bundle each of its books starts on, and the
+    bundle's page count they're measured against."""
+    bundle = db.get_or_404(Book, id)
+    back = url_for('books.book_detail', id=id)
+    errors = []
+
+    total = bundle.page_count
+    text = (request.form.get('page_count') or '').strip()
+    if text:
+        number = parse_float(text)
+        if number is None or number < 1 or number != int(number):
+            errors.append("The bundle's page count has to be a whole number of pages")
+        else:
+            total = int(number)
+
+    starts = {}
+    for child in bundle.bundle_children:
+        text = (request.form.get(f'start_{child.id}') or '').strip()
+        if not text:
+            starts[child] = None
+            continue
+        number = parse_float(text)
+        if number is None or number < 1 or number != int(number):
+            errors.append(f'The start page of {child.title} has to be a whole page number')
+        elif not total:
+            errors.append("Start pages need the bundle's page count")
+        elif number > total:
+            errors.append(f'{child.title} starts after the last page of the bundle ({total})')
+        else:
+            starts[child] = int(number)
+    used = [page for page in starts.values() if page is not None]
+    if len(used) != len(set(used)):
+        errors.append('Two books start on the same page')
+    if errors:
+        for error in errors:
+            flash(error, 'error')
+        return redirect(back)
+
+    bundle.page_count = total
+    for child, page in starts.items():
+        child.bundle_start_page = page
+    db.session.commit()
+    flash('Start pages saved', 'success')
+    return redirect(back)

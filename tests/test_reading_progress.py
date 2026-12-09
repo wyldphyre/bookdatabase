@@ -173,13 +173,6 @@ class LoggingTest(ProgressTestCase):
         self.assertFalse(db.session.get(Book, book.id).want_to_read)
         self.assertEqual(ReadingQueue.query.count(), 0)
 
-    def test_not_on_a_bundle(self):
-        bundle = self.add_book('Omnibus', reading=False)
-        self.add_book('Book 1', parent_id=bundle.id)
-        self.log(bundle, 10, unit='percent', start='1')
-        self.assertEqual(self.entries(), [])
-        self.assertEqual(Read.query.filter_by(book_id=bundle.id).count(), 0)
-
 
 class DashboardTest(ProgressTestCase):
     def test_card_shows_progress_and_a_box(self):

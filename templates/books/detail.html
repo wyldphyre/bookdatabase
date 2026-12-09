@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_cover.html" import book_cover %}
-{% from "books/_progress.html" import position, progress_fields %}
+{% from "books/_progress.html" import position, progress_fields, progress_log %}
 
 {% block title %}{{ book.title }} - Book Database{% endblock %}
 
@@ -161,7 +161,9 @@
         {% endif %}
 
         {% set active = book.active_read %}
-        {% if active and not book.bundle_children %}
+        {% if book.bundle_children %}
+        {% with bundle = book %}{% include 'books/_bundle_progress.html' %}{% endwith %}
+        {% elif active %}
         {% with read = active, source = 'book' %}{% include 'books/_read_progress.html' %}{% endwith %}
         {% endif %}
 
@@ -275,9 +277,43 @@
 
 {% if book.bundle_children or book.is_book_bundle %}
 <section>
-    <h2 class="section-title">Books in this Bundle</h2>
+    <div class="bundle-section-title">
+        <h2 class="section-title">Books in this Bundle</h2>
+        {% if book.bundle_children %}
+        <button type="button" class="btn-compact outline" onclick="toggleForm('start-pages-form')">Start Pages&hellip;</button>
+        {% endif %}
+    </div>
+    {% if book.bundle_children %}
+    {# Where each book starts in the bundle, which is what places it: the
+       books' own page counts are their standalone editions'. #}
+    <form method="post" action="{{ url_for('books.bundle_start_pages', id=book.id) }}" class="read-form start-pages-form" id="start-pages-form" hidden>
+        <p class="secondary">The page of the bundle each book starts on. A book runs to the page before the next one starts, and the last to the end of the bundle. Choose a file from the Omnibus TOC Extractor to fill them in, matched in series order, and check each match before saving.</p>
+        <label>
+            Fill in from an extractor file
+            <input type="file" accept=".json,application/json" onchange="fillStartPages(this)">
+        </label>
+        <p class="secondary" id="start-pages-fill-message" hidden></p>
+        <div class="form-grid">
+            <label>
+                Pages in the bundle
+                <input type="number" name="page_count" value="{{ book.page_count or '' }}" min="1" step="1" inputmode="numeric">
+            </label>
+        </div>
+        {% for child in book.ordered_bundle_children %}
+        <label class="start-page-row">
+            <span>{% if child.series_number is not none %}#{{ child.series_number|num }} {% endif %}{{ child.title }}</span>
+            <input type="number" name="start_{{ child.id }}" value="{{ child.bundle_start_page or '' }}" min="1" step="1" inputmode="numeric" aria-label="Start page of {{ child.title }}">
+            <small class="start-page-from"></small>
+        </label>
+        {% endfor %}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save Start Pages</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('start-pages-form')">Cancel</button>
+        </div>
+    </form>
+    {% endif %}
     <div class="book-grid book-grid--compact">
-        {% for child in book.bundle_children %}
+        {% for child in book.ordered_bundle_children %}
         <a href="{{ url_for('books.book_detail', id=child.id) }}" class="book-card" style="text-decoration: none; color: inherit;">
             {{ book_cover(child, show_bundle=false) }}
             <div class="book-card-content">
@@ -285,6 +321,11 @@
                 <div class="book-card-author" title="{{ child.author_names or 'Unknown Author' }}">{{ child.author_names or 'Unknown Author' }}</div>
                 {% if child.rating_label %}
                 <div class="rating">{{ child.rating_label }}</div>
+                {% endif %}
+                {% set place = child.bundle_range %}
+                {% if place %}
+                {% set fraction = child.progress_in_bundle %}
+                <div class="book-card-bundle-place">pp. {{ place.first }}&ndash;{{ place.last }}{% if fraction %} &middot; {{ (fraction * 100)|round|int }}%{% endif %}</div>
                 {% endif %}
             </div>
         </a>
@@ -319,19 +360,30 @@
             <span class="detail-fact"><span class="detail-fact-label">Avg</span> {{ read_stats.avg_days }} {{ 'day' if read_stats.avg_days == 1 else 'days' }}</span>
             {% endif %}
         </div>
-        {% if not book.bundle_children %}
         <div class="reads-summary-actions">
+            {% if book.parent %}
+            {# A book in a bundle is logged as a position in the bundle, which
+               its progress is worked out from #}
+            <a href="{{ url_for('books.book_detail', id=book.parent.id, tab='reads') }}" role="button" class="btn-compact outline"
+               title="Progress is logged on the bundle">+ Log Progress</a>
+            {% else %}
             <button type="button" class="btn-compact outline" onclick="toggleForm('add-progress-form')">+ Log Progress</button>
+            {% endif %}
+            {% if not book.bundle_children %}
             <button type="button" class="btn-compact outline" onclick="toggleForm('add-read-form')">+ Add Read</button>
+            {% endif %}
         </div>
-        {% endif %}
     </div>
 
-    {% if not book.bundle_children %}
-    {# Logs on the active read. With none, it starts one, dated the day of
-       the update, so a book picked up again can be logged straight away. #}
+    {# On a book, logs on the active read; with none, it starts one, dated the
+       day of the update, so a book picked up again can be logged straight
+       away. On a bundle, logs where you are in the bundle. #}
+    {% if not book.parent %}
     <form method="post" action="{{ url_for('books.progress_add', book_id=book.id) }}" class="read-form" id="add-progress-form" hidden>
         <input type="hidden" name="tab" value="reads">
+        {% if book.bundle_children %}
+        {{ progress_fields(book, book.bundle_progress_unit, now) }}
+        {% else %}
         {% if active %}
         <input type="hidden" name="read_id" value="{{ active.id }}">
         {% else %}
@@ -339,11 +391,19 @@
         <p class="secondary">You're not reading this book, so this starts a new read, dated the day of this update.</p>
         {% endif %}
         {{ progress_fields(book, active.progress_unit if active else book.default_progress_unit, now) }}
+        {% endif %}
         <div class="read-form-actions">
-            <button type="submit" class="btn-compact">{{ 'Log Progress' if active else 'Start Reading and Log' }}</button>
+            <button type="submit" class="btn-compact">{{ 'Start Reading and Log' if not active and not book.bundle_children else 'Log Progress' }}</button>
             <button type="button" class="btn-compact outline secondary" onclick="toggleForm('add-progress-form')">Cancel</button>
         </div>
     </form>
+    {% endif %}
+
+    {% if book.bundle_progress %}
+    <div class="bundle-log">
+        <h3 class="bundle-log-title">Progress through the bundle</h3>
+        {{ progress_log(book.bundle_progress, true, open=true) }}
+    </div>
     {% endif %}
 
     {% if not book.bundle_children %}
@@ -450,41 +510,9 @@
             </form>
             {% endif %}
             {% if read.progress %}
-            {# Newest first. A bundle's page shows its books' logs but, as with
-               their reads, they're edited on the book's own page. #}
-            <details class="progress-log"{% if read.status == 'Reading' %} open{% endif %}>
-                <summary>{{ read.progress|length }} progress {{ 'update' if read.progress|length == 1 else 'updates' }}</summary>
-                <ul>
-                    {% for p in read.progress|reverse %}
-                    <li id="progress-{{ p.id }}">
-                        <div class="progress-entry">
-                            <span class="progress-entry-when">{{ p.logged_at.strftime('%a %-d %b %Y, %H:%M') }}</span>
-                            <span>{{ position(p) }}</span>
-                            {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
-                            {% if not entry.child %}
-                            <div class="read-row-actions">
-                                <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Edit</button>
-                                <button type="button" class="btn-compact outline secondary"
-                                        hx-delete="{{ url_for('books.progress_delete', id=p.id, tab='reads') }}"
-                                        hx-confirm="Delete this progress update?"
-                                        aria-label="Delete progress update">&times;</button>
-                            </div>
-                            {% endif %}
-                        </div>
-                        {% if not entry.child %}
-                        <form method="post" action="{{ url_for('books.progress_update', id=p.id) }}" class="read-form" id="progress-edit-{{ p.id }}" hidden>
-                            <input type="hidden" name="tab" value="reads">
-                            {{ progress_fields(book, p.unit, p.logged_at, p.value, p.note) }}
-                            <div class="read-form-actions">
-                                <button type="submit" class="btn-compact">Save</button>
-                                <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Cancel</button>
-                            </div>
-                        </form>
-                        {% endif %}
-                    </li>
-                    {% endfor %}
-                </ul>
-            </details>
+            {# A bundle's page shows its books' logs but, as with their reads,
+               they're edited on the book's own page. #}
+            {{ progress_log(read.progress, not entry.child, open=read.status == 'Reading') }}
             {% endif %}
         </li>
         {% endfor %}
@@ -645,6 +673,46 @@ function toggleForm(id) {
     var form = document.getElementById(id);
     form.hidden = !form.hidden;
     if (!form.hidden) form.querySelector('select, input:not([type=hidden])').focus();
+}
+
+// Fill the start pages form from an Omnibus TOC Extractor file:
+// {"omnibus_title", "total_pages", "child_books": [{"title", "start_page"}]}.
+// Books are matched in order and nothing is saved until the form is, so each
+// match can be checked first; the file's title is shown beside each box.
+function fillStartPages(input) {
+    var file = input.files[0];
+    var message = document.getElementById('start-pages-fill-message');
+    if (!file) return;
+    file.text().then(function(text) {
+        var data = null;
+        try { data = JSON.parse(text); } catch (e) {}
+        if (!data || !Array.isArray(data.child_books)) {
+            message.textContent = "That file doesn't list any books, so it isn't one the extractor made.";
+            message.hidden = false;
+            return;
+        }
+        var rows = document.querySelectorAll('#start-pages-form .start-page-row');
+        rows.forEach(function(row, i) {
+            var found = data.child_books[i];
+            row.querySelector('input').value = found ? found.start_page : '';
+            row.querySelector('.start-page-from').textContent = found ? 'From the file: ' + found.title : 'Not in the file';
+        });
+        var notes = [];
+        var total = document.querySelector('#start-pages-form input[name=page_count]');
+        if (data.total_pages) {
+            if (total.value && Number(total.value) !== data.total_pages) {
+                notes.push("The bundle's page count changes from " + total.value + ' to the file\'s ' + data.total_pages +
+                           ', which the start pages are counted in.');
+            }
+            total.value = data.total_pages;
+        }
+        if (data.child_books.length !== rows.length) {
+            notes.push('The file lists ' + data.child_books.length + ' books and the bundle has ' + rows.length + '.');
+        }
+        message.textContent = 'Filled in from ' + (data.omnibus_title || file.name) +
+            ', in series order. Check each match before saving. ' + notes.join(' ');
+        message.hidden = false;
+    });
 }
 
 function toggleProgressEdit(id) {

@@ -3,7 +3,7 @@
 {# Where an entry put you: the value as entered, then the other figure
    worked out from the page count ("62% · ≈ p. 409 of 660"). #}
 {% macro position(entry) -%}
-{%- set pages = entry.read.book.page_count -%}
+{%- set pages = entry.book.page_count -%}
 {%- if entry.unit == 'percent' -%}
 {{ entry.value|num }}%{% if pages %} <span class="secondary">&middot; &asymp; p. {{ entry.page }} of {{ pages }}</span>{% endif %}
 {%- else -%}
@@ -42,4 +42,86 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
         <input type="text" name="note" maxlength="500" value="{{ note or '' }}">
     </label>
 </div>
+{% endmacro %}
+
+{# How far through a bundle an update puts you, with a tick where each book
+   after the first starts. #}
+{% macro bundle_bar(bundle, entry) %}
+{% set percent = entry.percent if entry and entry.percent is not none else 0 %}
+<div class="bundle-bar" title="{{ percent|round|int }}% through {{ bundle.title }}">
+    <div class="bundle-bar-fill" style="width: {{ percent }}%"></div>
+    {% for place in bundle.bundle_ranges[1:] %}
+    <span class="bundle-bar-tick" style="left: {{ place.start_percent(bundle.page_count) }}%"></span>
+    {% endfor %}
+</div>
+{% endmacro %}
+
+{# Which book of a bundle an update put you in, and how far through it. #}
+{% macro bundle_place(bundle, page) -%}
+{%- set place = bundle.bundle_range_at(page) -%}
+{%- if place -%}
+<span class="secondary">in {{ place.child.title }} ({{ (place.fraction_at(page) * 100)|round|int }}%)</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# A read's or a bundle's progress updates, newest first, each with Edit and
+   delete when `editable`. #}
+{% macro progress_log(entries, editable, open=false) %}
+<details class="progress-log"{% if open %} open{% endif %}>
+    <summary>{{ entries|length }} progress {{ 'update' if entries|length == 1 else 'updates' }}</summary>
+    <ul>
+        {% for p in entries|reverse %}
+        <li id="progress-{{ p.id }}">
+            <div class="progress-entry">
+                <span class="progress-entry-when">{{ p.logged_at.strftime('%a %-d %b %Y, %H:%M') }}</span>
+                <span>{{ position(p) }}</span>
+                {% if p.bundle_id %}{{ bundle_place(p.bundle, p.position_page) }}{% endif %}
+                {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
+                {% if editable %}
+                <div class="read-row-actions">
+                    <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Edit</button>
+                    <button type="button" class="btn-compact outline secondary"
+                            hx-delete="{{ url_for('books.progress_delete', id=p.id, tab='reads') }}"
+                            hx-confirm="Delete this progress update?"
+                            aria-label="Delete progress update">&times;</button>
+                </div>
+                {% endif %}
+            </div>
+            {% if editable %}
+            <form method="post" action="{{ url_for('books.progress_update', id=p.id) }}" class="read-form" id="progress-edit-{{ p.id }}" hidden>
+                <input type="hidden" name="tab" value="reads">
+                {{ progress_fields(p.book, p.unit, p.logged_at, p.value, p.note) }}
+                <div class="read-form-actions">
+                    <button type="submit" class="btn-compact">Save</button>
+                    <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Cancel</button>
+                </div>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</details>
+{% endmacro %}
+
+{# The questions an update on a bundle asks before it's saved (see
+   bundle_progress.questions), with the update carried in hidden fields so
+   the form can be sent again with the answers. #}
+{% macro bundle_questions(bundle, questions, fields, form) %}
+<p class="bundle-question-intro">At {% if fields.unit == 'percent' %}{{ fields.value|num }}%{% else %}page {{ fields.value|num }}{% endif %} of {{ bundle.title }}:</p>
+{% for q in questions %}
+<label class="bundle-question">
+    <input type="checkbox" name="{{ q.key }}" value="1"{% if q.default %} checked{% endif %}>
+    <span>{% if q.kind == 'complete' %}You've finished <strong>{{ q.child.title }}</strong>
+    {%- elif q.kind == 'start' %}You've started <strong>{{ q.child.title }}</strong>
+    {%- else %}You read <strong>{{ q.child.title }}</strong> in between ({{ q.since.strftime('%-d %b') }} to {{ fields.logged_at.strftime('%-d %b') }})
+    {%- endif %}</span>
+</label>
+{% endfor %}
+<input type="hidden" name="confirmed" value="1">
+<input type="hidden" name="value" value="{{ fields.value|num }}">
+<input type="hidden" name="unit" value="{{ fields.unit }}">
+<input type="hidden" name="logged_at" value="{{ fields.logged_at.strftime('%Y-%m-%dT%H:%M') }}">
+{% for name in ('note', 'page_count', 'source', 'read_id', 'tab') %}
+{% if form.get(name) %}<input type="hidden" name="{{ name }}" value="{{ form.get(name) }}">{% endif %}
+{% endfor %}
 {% endmacro %}
