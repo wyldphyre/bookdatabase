@@ -1,0 +1,40 @@
+{# Where an active read has got to, and a box to log where you are now.
+
+   Used on the dashboard's Currently Reading cards (source 'dashboard'),
+   where the form is posted with htmx and the server sends this block back
+   to replace itself, so the card row keeps its scroll position; and in the
+   book page's header (source 'book'), as an ordinary form.
+
+   Expects `read` and `source`; `errors` and `notice` come back from a save. #}
+{% from 'books/_progress.html' import position %}
+{% set latest = read.latest_progress %}
+{% set unit = read.progress_unit %}
+{% set pages = read.book.page_count %}
+<div class="read-progress" id="read-progress-{{ read.id }}">
+    {% if latest %}
+    <progress value="{{ latest.percent if latest.percent is not none else 0 }}" max="100"></progress>
+    <p class="read-progress-position">{{ position(latest) }}</p>
+    {% if latest.is_finished %}
+    <p class="read-progress-done">At the end: mark it complete?</p>
+    {% endif %}
+    {% endif %}
+    <form method="post" action="{{ url_for('books.progress_add', book_id=read.book_id) }}" class="progress-quick"
+          {% if source == 'dashboard' %}hx-post="{{ url_for('books.progress_add', book_id=read.book_id) }}"
+          hx-target="#read-progress-{{ read.id }}" hx-swap="outerHTML"{% endif %}>
+        <input type="hidden" name="read_id" value="{{ read.id }}">
+        <input type="hidden" name="unit" value="{{ unit }}">
+        {% if source == 'dashboard' %}<input type="hidden" name="source" value="dashboard">{% endif %}
+        {% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
+        <input type="number" name="value" required min="0"
+               {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if pages %}max="{{ pages }}"{% endif %} step="1" inputmode="numeric"{% endif %}
+               placeholder="{{ latest.value|num if latest else '0' }}"
+               aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ read.book.title }}">
+        {% if unit == 'percent' %}<span class="progress-unit">%</span>{% endif %}
+        <button type="submit" class="btn-compact">Log</button>
+    </form>
+    {% if errors %}
+    <p class="read-progress-message read-progress-message--error">{{ errors|join('. ') }}</p>
+    {% elif notice %}
+    <p class="read-progress-message">{{ notice }}</p>
+    {% endif %}
+</div>

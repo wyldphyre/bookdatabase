@@ -1,0 +1,45 @@
+{# Reading progress pieces shared by the dashboard and the book page. #}
+
+{# Where an entry put you: the value as entered, then the other figure
+   worked out from the page count ("62% · ≈ p. 409 of 660"). #}
+{% macro position(entry) -%}
+{%- set pages = entry.read.book.page_count -%}
+{%- if entry.unit == 'percent' -%}
+{{ entry.value|num }}%{% if pages %} <span class="secondary">&middot; &asymp; p. {{ entry.page }} of {{ pages }}</span>{% endif %}
+{%- else -%}
+p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot; {{ entry.percent|round|int }}%</span>{% endif %}
+{%- endif %}
+{%- endmacro %}
+
+{# The fields of the full add/edit form on the Reading History tab. Any date
+   and time can be given, so missed updates can be filled in later. #}
+{% macro progress_fields(book, unit, logged_at, value=none, note=none) %}
+<div class="form-grid">
+    <label>
+        When
+        <input type="datetime-local" name="logged_at" value="{{ logged_at.strftime('%Y-%m-%dT%H:%M') }}" required>
+    </label>
+    <label>
+        Where you were
+        <span class="progress-value-field">
+            <input type="number" name="value" min="0" step="any" inputmode="decimal" required
+                   value="{{ value|num if value is not none else '' }}">
+            <select name="unit" aria-label="Unit">
+                <option value="percent"{% if unit == 'percent' %} selected{% endif %}>%</option>
+                <option value="page"{% if unit == 'page' %} selected{% endif %}>page</option>
+            </select>
+        </span>
+    </label>
+    {% if not book.page_count %}
+    <label>
+        Pages in the book
+        <input type="number" name="page_count" min="1" step="1" inputmode="numeric">
+        <small>Needed to log by page, and to show a percentage as a page</small>
+    </label>
+    {% endif %}
+    <label>
+        Note
+        <input type="text" name="note" maxlength="500" value="{{ note or '' }}">
+    </label>
+</div>
+{% endmacro %}

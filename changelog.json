@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.25.0",
+    "date": "2026-12-09",
+    "changes": [
+      "Reading progress: each book you're reading has a progress bar on its dashboard card and at the top of its page, with a box to type where you are now (a percentage, or a page number for a printed book or comic). On the dashboard it saves in place, without reloading the page. Each update records where you were and when, as you entered it: a percentage is shown with the page it works out to (“62% · ≈ p. 257 of 414”) and a page with its percentage",
+      "The Reading History tab lists a read's progress updates, newest first, each with Edit and delete, and + Log Progress adds one for any date and time, with an optional note, so missed updates can be filled in later. Logging progress on a book you're not reading starts a read dated the day of the update. An update further back than the one before it is saved with a warning, and reaching the end suggests marking the read complete. An abandoned read shows where you stopped",
+      "Progress updates are included in backups, and deleting a read or a book deletes its updates"
+    ]
+  },
+  {
     "version": "1.24.0",
     "date": "2026-12-08",
     "changes": [

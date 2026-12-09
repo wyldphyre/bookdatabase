@@ -296,6 +296,15 @@ class Book(db.Model):
         return None
 
     @property
+    def default_progress_unit(self):
+        """How progress is first entered: pages for a printed book or comic
+        with a page count (they show page numbers), percent otherwise
+        (e-readers show a percentage)."""
+        if self.page_count and self.format and self.format.name in PAGE_FORMATS:
+            return 'page'
+        return 'percent'
+
+    @property
     def author_names(self):
         return ', '.join([a.name for a in self.authors])
 
@@ -311,6 +320,71 @@ class Read(db.Model):
     finish_date = db.Column(db.DateTime)
     status = db.Column(db.String(20), nullable=False, default='Reading', index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+
+    # Oldest first, so the last entry is where you are now
+    progress = db.relationship('ReadingProgress', backref='read', lazy=True, cascade='all, delete-orphan',
+                               order_by='[ReadingProgress.logged_at, ReadingProgress.id]')
+
+    @property
+    def latest_progress(self):
+        return self.progress[-1] if self.progress else None
+
+    @property
+    def progress_unit(self):
+        """The unit the next update is entered in: the same as the last one,
+        or the book's usual one for a first update."""
+        latest = self.latest_progress
+        return latest.unit if latest else self.book.default_progress_unit
+
+
+# How a progress entry was entered
+PROGRESS_UNITS = ('percent', 'page')
+# Formats that show page numbers rather than a percentage
+PAGE_FORMATS = ('Hardcover', 'Paperback', 'Comic Archive')
+
+
+class ReadingProgress(db.Model):
+    """Where you were in a read at a point in time: a position ("at 37%",
+    "at page 412"), not an amount read, so fixing or removing one entry never
+    changes the others. Amounts read, pace and streaks come from neighbouring
+    entries.
+
+    The value is kept as it was entered. The other figure (the page for a
+    percentage, the percentage for a page) is worked out when shown, so it
+    follows a corrected page count, and a whole-number e-reader percentage
+    isn't stored as an exact page."""
+    id = db.Column(db.Integer, primary_key=True)
+    read_id = db.Column(db.Integer, db.ForeignKey('read.id'), nullable=False, index=True)
+    logged_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    unit = db.Column(db.String(10), nullable=False)        # one of PROGRESS_UNITS
+    value = db.Column(db.Float, nullable=False)
+    note = db.Column(db.String(500))
+
+    @property
+    def fraction(self):
+        """How far through the book, 0 to 1; None for a page with no page
+        count to measure it against."""
+        if self.unit == 'percent':
+            return self.value / 100
+        pages = self.read.book.page_count
+        return min(self.value / pages, 1.0) if pages else None
+
+    @property
+    def percent(self):
+        fraction = self.fraction
+        return None if fraction is None else fraction * 100
+
+    @property
+    def page(self):
+        if self.unit == 'page':
+            return int(self.value)
+        pages = self.read.book.page_count
+        return round(self.value / 100 * pages) if pages else None
+
+    @property
+    def is_finished(self):
+        fraction = self.fraction
+        return fraction is not None and fraction >= 1
 
 
 class ReadingQueue(db.Model):

@@ -130,6 +130,7 @@
             <p class="active-read-meta">{{ read.book.page_count }} pages</p>
             {% endif %}
         </div>
+        {% with source = 'dashboard' %}{% include 'books/_read_progress.html' %}{% endwith %}
         <div class="active-read-actions">
             <form method="post" action="{{ url_for('books.read_complete', id=read.id) }}">
                 <button type="submit" class="outline">Complete</button>

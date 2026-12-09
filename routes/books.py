@@ -5,8 +5,9 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, flash, session, jsonify
 from werkzeug.utils import secure_filename
 from sqlalchemy.orm import joinedload, subqueryload
-from models import (db, Book, Author, Read, ReadingQueue, BookFormat, Tag, Series, SeriesRelease,
-                    PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES)
+from models import (db, Book, Author, Read, ReadingProgress, ReadingQueue, BookFormat, Tag, Series,
+                    SeriesRelease, PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES,
+                    PROGRESS_UNITS)
 from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_float, parse_id_list, validate_rating,
                    fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
@@ -51,7 +52,9 @@ def dashboard():
 
     active_reads = Read.query.options(
         joinedload(Read.book).subqueryload(Book.authors),
-        joinedload(Read.book).joinedload(Book.series)
+        joinedload(Read.book).joinedload(Book.series),
+        joinedload(Read.book).joinedload(Book.format),
+        subqueryload(Read.progress)
     ).filter_by(status='Reading').order_by(Read.start_date.desc()).all()
     total_books = Book.query.filter(Book.owned.is_(True)).count()
     not_owned_count = Book.query.filter(Book.owned.is_(False)).count()
@@ -270,7 +273,7 @@ def book_detail(id):
 
     price_watch = PriceWatch.query.filter_by(asin=book.amazon_asin).first() if book.amazon_asin else None
 
-    return render_template('books/detail.html', book=book, today=date.today().isoformat(),
+    return render_template('books/detail.html', book=book, today=date.today().isoformat(), now=datetime.now(),
                             price_watch=price_watch,
                             series_books=series_books, similar_books=similar_books,
                             read_entries=read_entries, read_stats=read_stats)
@@ -758,7 +761,11 @@ def book_delete(id):
     for child in list(book.bundle_children):
         child.parent_id = None
 
-    # Delete associated reads and reading queue entries
+    # Delete associated reads (and their progress logs) and reading queue
+    # entries. Bulk deletes skip the relationship cascade, so the logs go first.
+    ReadingProgress.query.filter(
+        ReadingProgress.read_id.in_(db.session.query(Read.id).filter_by(book_id=id))
+    ).delete(synchronize_session=False)
     Read.query.filter_by(book_id=id).delete()
     ReadingQueue.query.filter_by(book_id=id).delete()
     # Unlink any monitored-series release that pointed at this book. SQLite
@@ -782,6 +789,12 @@ def _active_tab():
     """Which book-detail tab the request came from, so the redirect afterwards
     lands back on it. Absent for actions fired from the always-visible hero."""
     return request.form.get('tab') or request.args.get('tab') or None
+
+
+def _read_started(book):
+    """Starting a read takes the book off the queue and the Want to Read list."""
+    ReadingQueue.query.filter_by(book_id=book.id).delete()
+    book.want_to_read = False
 
 
 @books_bp.route('/books/<int:book_id>/reads', methods=['POST'], endpoint='read_add')
@@ -819,10 +832,8 @@ def read_add(book_id):
     )
     db.session.add(read)
 
-    # Starting a read takes the book off the queue and the Want to Read list
     if status == 'Reading':
-        ReadingQueue.query.filter_by(book_id=book_id).delete()
-        book.want_to_read = False
+        _read_started(book)
 
     db.session.commit()
     flash('Read added successfully', 'success')
@@ -894,3 +905,184 @@ def read_abandon(id):
     db.session.commit()
     flash('Read marked as abandoned', 'success')
     return redirect(url_for('books.book_detail', id=read.book_id, tab=_active_tab()))
+
+
+# Reading progress: a log of where you are in a read. See ReadingProgress.
+
+def _parse_logged_at(text):
+    """A date and time from a datetime-local input, or None."""
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S'):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            pass
+    return None
+
+
+def _progress_from_form(form, book, read, entry=None):
+    """A progress entry's fields from a submitted form, checked.
+
+    `read` is the read the entry belongs to, or None when the entry is to
+    start one; `entry` is the entry being edited, whose values stand in for
+    anything the form leaves out. Returns (fields, page_count, errors), where
+    page_count is a page count entered for a book that had none, to be saved
+    along with the entry."""
+    errors = []
+    unit = form.get('unit') or (entry.unit if entry else read.progress_unit if read else book.default_progress_unit)
+    if unit not in PROGRESS_UNITS:
+        return None, None, ['Progress is entered as a percentage or a page number']
+
+    page_count = book.page_count
+    new_page_count = None
+    if not page_count and (form.get('page_count') or '').strip():
+        number = parse_float(form.get('page_count').strip())
+        if number is None or number < 1 or number != int(number):
+            errors.append('The number of pages in the book has to be a whole number')
+        else:
+            page_count = new_page_count = int(number)
+
+    value = parse_float((form.get('value') or '').strip().rstrip('%').strip())
+    if value is None or value < 0:
+        errors.append('Enter where you are as a ' + ('percentage' if unit == 'percent' else 'page number'))
+    elif unit == 'percent' and value > 100:
+        errors.append("A percentage can't be more than 100")
+    elif unit == 'page':
+        if value != int(value):
+            errors.append('A page number is a whole number')
+        elif not page_count:
+            errors.append('Logging by page needs the number of pages in the book')
+        elif value > page_count:
+            errors.append(f"The book has {page_count} pages. If that's wrong, correct its page count")
+
+    now = datetime.now()
+    logged_at = entry.logged_at if entry else now
+    text = (form.get('logged_at') or '').strip()
+    if text:
+        logged_at = _parse_logged_at(text)
+        if logged_at is None or logged_at.year < 1900:
+            errors.append("That isn't a real date and time")
+            logged_at = None
+    if logged_at is not None:
+        if logged_at > now + timedelta(minutes=1):
+            errors.append("The date and time can't be in the future")
+        elif read is not None and read.start_date and logged_at.date() < read.start_date.date():
+            errors.append(f"That's before this read started ({read.start_date:%-d %b %Y}). "
+                          f"If its start date is wrong, edit the read first")
+        elif read is not None and read.finish_date and logged_at.date() > read.finish_date.date():
+            errors.append(f"That's after this read finished ({read.finish_date:%-d %b %Y}). "
+                          f"If its finish date is wrong, edit the read first")
+
+    note = (form.get('note') or '').strip()[:500] or None
+    fields = {'unit': unit, 'value': value, 'logged_at': logged_at, 'note': note}
+    return fields, new_page_count, errors
+
+
+def _position_label(entry):
+    return f'{entry.value:g}%' if entry.unit == 'percent' else f'page {entry.page}'
+
+
+def _behind_notice(entry):
+    """A word when an entry puts you further back than the one before it.
+    It's saved anyway, as going back happens, but it may be a typo."""
+    entries = entry.read.progress
+    index = entries.index(entry)
+    if index == 0:
+        return None
+    before = entries[index - 1]
+    if before.fraction is not None and entry.fraction is not None and entry.fraction < before.fraction:
+        return (f"That's behind the update before it ({_position_label(before)}). "
+                f"It's saved, in case you went back")
+    return None
+
+
+@books_bp.route('/books/<int:book_id>/progress', methods=['POST'], endpoint='progress_add')
+def progress_add(book_id):
+    """Log where you are in a book, on its active read. With start=1 and no
+    active read, a read is started first, dated the day of the entry."""
+    book = db.get_or_404(Book, book_id)
+    from_dashboard = request.form.get('source') == 'dashboard'
+    htmx = bool(request.headers.get('HX-Request'))
+    back = (url_for('books.dashboard') if from_dashboard
+            else url_for('books.book_detail', id=book_id, tab=_active_tab()))
+    read = book.active_read
+
+    def refused(errors):
+        # The dashboard's quick update shows what's wrong in place, keeping
+        # the card (and how far the row is scrolled) where it was
+        if htmx and read is not None:
+            return render_template('books/_read_progress.html', read=read, source='dashboard', errors=errors)
+        for error in errors:
+            flash(error, 'error')
+        return redirect(back)
+
+    if book.bundle_children:
+        return refused(["A bundle's progress is logged on the book in it you're reading"])
+    wanted = request.form.get('read_id', type=int)
+    if wanted is not None and (read is None or read.id != wanted):
+        # Finished (or replaced) in another tab since this page was loaded
+        flash("That read isn't the current one any more, so the progress wasn't saved", 'error')
+        if htmx:
+            return '', 200, {'HX-Refresh': 'true'}
+        return redirect(back)
+    if read is None and request.form.get('start') != '1':
+        return refused(["This book isn't being read. Start a read to log progress"])
+
+    fields, page_count, errors = _progress_from_form(request.form, book, read)
+    if errors:
+        return refused(errors)
+
+    if page_count:
+        book.page_count = page_count
+    started = read is None
+    if started:
+        read = Read(book=book, status='Reading',
+                    start_date=datetime.combine(fields['logged_at'].date(), datetime.min.time()))
+        db.session.add(read)
+        _read_started(book)
+    entry = ReadingProgress(read=read, **fields)
+    db.session.add(entry)
+    db.session.commit()
+    notice = _behind_notice(entry)
+
+    if htmx:
+        return render_template('books/_read_progress.html', read=read, source='dashboard', notice=notice)
+    flash(f'Started reading, at {_position_label(entry)}' if started
+          else f'Progress saved: {_position_label(entry)}', 'success')
+    if notice:
+        flash(notice, 'warning')
+    return redirect(back)
+
+
+@books_bp.route('/progress/<int:id>', methods=['POST'], endpoint='progress_update')
+def progress_update(id):
+    entry = db.get_or_404(ReadingProgress, id)
+    read = entry.read
+    back = url_for('books.book_detail', id=read.book_id, tab=_active_tab())
+    fields, page_count, errors = _progress_from_form(request.form, read.book, read, entry=entry)
+    if errors:
+        for error in errors:
+            flash(error, 'error')
+        return redirect(back)
+    if page_count:
+        read.book.page_count = page_count
+    for name, value in fields.items():
+        setattr(entry, name, value)
+    db.session.commit()
+    flash('Progress update saved', 'success')
+    notice = _behind_notice(entry)
+    if notice:
+        flash(notice, 'warning')
+    return redirect(back)
+
+
+@books_bp.route('/progress/<int:id>/delete', methods=['DELETE', 'POST'], endpoint='progress_delete')
+def progress_delete(id):
+    entry = db.get_or_404(ReadingProgress, id)
+    book_id = entry.read.book_id
+    db.session.delete(entry)
+    db.session.commit()
+    flash('Progress update deleted', 'success')
+    target = url_for('books.book_detail', id=book_id, tab=_active_tab())
+    if request.headers.get('HX-Request'):
+        return '', 200, {'HX-Redirect': target}
+    return redirect(target)

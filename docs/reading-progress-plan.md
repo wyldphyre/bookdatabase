@@ -51,31 +51,46 @@ land and note the version they shipped in.
 - 11 books have no page count, so logging by page needs one first.
 - Only 1 audiobook in the library, so audio can wait.
 
-## Phase 1: the log
+## Phase 1: the log (done in v1.25.0)
 
-- [ ] `ReadingProgress` table: read, date and time logged, unit
+- [x] `ReadingProgress` table: read, date and time logged, unit
       (`page` / `percent`), value, optional note
-- [ ] Work out the fraction of the book read from an entry: pages need the
+- [x] Work out the fraction of the book read from an entry: pages need the
       book's page count; percent doesn't
-- [ ] Book page: the active read's log as a list, with add, edit and delete
+- [x] Book page: the active read's log as a list, with add, edit and delete
       (any date and time can be entered, defaulting to now, so missed days
       can be filled in later)
-- [ ] Positions are expected to go up but going backwards is allowed (warn,
+- [x] Positions are expected to go up but going backwards is allowed (warn,
       don't block)
-- [ ] Logging on a book with no active read offers to start one, dated the
+- [x] Logging on a book with no active read offers to start one, dated the
       day of the entry
-- [ ] Logging on a book with no page count, by page: ask for the page count
-- [ ] Reaching 100% (or a page at or past the page count) offers to mark the
+- [x] Logging on a book with no page count, by page: ask for the page count
+- [x] Reaching 100% (or a page at or past the page count) offers to mark the
       read Completed
-- [ ] Dashboard Currently Reading cards: progress bar with "62% · p. 412 of
+- [x] Dashboard Currently Reading cards: progress bar with "62% · p. 412 of
       660"; nothing shown until a read's first entry
-- [ ] Dashboard quick update on each card, without leaving the page: type
+- [x] Dashboard quick update on each card, without leaving the page: type
       where you are now (percent, or page for a book logged in pages) and
       save. A number keypad on a phone, and the box shows the last position
       so it's clear what's being replaced. Check it on a phone-width screen
-- [ ] Past reads on the book page show where they finished or were abandoned
-- [ ] Backup export/import (`data_transfer.py`) includes the new table
-- [ ] Tests; changelog entry
+- [x] Past reads on the book page show where they finished or were abandoned
+- [x] Backup export/import (`data_transfer.py`) includes the new table
+- [x] Tests; changelog entry
+
+How it was built, where that isn't obvious from the list:
+- Entries are `ReadingProgress` rows on `Read.progress` (oldest first, so the
+  last is where you are). The quick update is `templates/books/_read_progress.html`,
+  in the dashboard cards and the book page header; the full form and the log
+  are on the Reading History tab.
+- At 100% the progress block says "At the end: mark it complete?" next to
+  the existing Complete / Mark Complete buttons rather than adding another.
+- The quick update saves in place (htmx) only on the dashboard. On the book
+  page it reloads the page, so the log on the Reading History tab stays in step.
+- A first update defaults to pages for Hardcover, Paperback and Comic Archive
+  books with a page count, and percent for everything else. Later updates
+  use the unit of the last one.
+- An entry's date has to fall within its read (from its start date to its
+  finish date). The read isn't changed to fit.
 
 ## Phase 2: bundles (replaces OmniTrack)
 

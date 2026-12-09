@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_cover.html" import book_cover %}
+{% from "books/_progress.html" import position, progress_fields %}
 
 {% block title %}{{ book.title }} - Book Database{% endblock %}
 
@@ -159,6 +160,11 @@
         <p><mark>Book Bundle</mark> {% if book.bundled_books %}({{ book.bundled_books }}){% endif %}</p>
         {% endif %}
 
+        {% set active = book.active_read %}
+        {% if active and not book.bundle_children %}
+        {% with read = active, source = 'book' %}{% include 'books/_read_progress.html' %}{% endwith %}
+        {% endif %}
+
         <div class="detail-actions">
             {# A bundle is read through its children, so it takes no reads of
                its own — the Reads tab hides its Add Read button for the same
@@ -314,9 +320,31 @@
             {% endif %}
         </div>
         {% if not book.bundle_children %}
-        <button type="button" class="btn-compact outline" onclick="toggleAddRead()">+ Add Read</button>
+        <div class="reads-summary-actions">
+            <button type="button" class="btn-compact outline" onclick="toggleForm('add-progress-form')">+ Log Progress</button>
+            <button type="button" class="btn-compact outline" onclick="toggleForm('add-read-form')">+ Add Read</button>
+        </div>
         {% endif %}
     </div>
+
+    {% if not book.bundle_children %}
+    {# Logs on the active read. With none, it starts one, dated the day of
+       the update, so a book picked up again can be logged straight away. #}
+    <form method="post" action="{{ url_for('books.progress_add', book_id=book.id) }}" class="read-form" id="add-progress-form" hidden>
+        <input type="hidden" name="tab" value="reads">
+        {% if active %}
+        <input type="hidden" name="read_id" value="{{ active.id }}">
+        {% else %}
+        <input type="hidden" name="start" value="1">
+        <p class="secondary">You're not reading this book, so this starts a new read, dated the day of this update.</p>
+        {% endif %}
+        {{ progress_fields(book, active.progress_unit if active else book.default_progress_unit, now) }}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">{{ 'Log Progress' if active else 'Start Reading and Log' }}</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('add-progress-form')">Cancel</button>
+        </div>
+    </form>
+    {% endif %}
 
     {% if not book.bundle_children %}
     <form method="post" action="{{ url_for('books.read_add', book_id=book.id) }}" class="read-form" id="add-read-form" hidden>
@@ -343,7 +371,7 @@
         </div>
         <div class="read-form-actions">
             <button type="submit" class="btn-compact">Add Read</button>
-            <button type="button" class="btn-compact outline secondary" onclick="toggleAddRead()">Cancel</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('add-read-form')">Cancel</button>
         </div>
     </form>
     {% endif %}
@@ -376,12 +404,18 @@
                 {% set days = read.start_date|days_since %}
                 <span class="read-duration">{{ days }} {{ 'day' if days == 1 else 'days' }} so far</span>
                 {% endif %}
+                {% set latest = read.latest_progress %}
+                {% if latest and read.status == 'Reading' %}
+                <span class="read-duration">at {{ position(latest) }}</span>
+                {% elif latest and read.status == 'Abandoned' %}
+                <span class="read-duration">stopped at {{ position(latest) }}</span>
+                {% endif %}
                 {% if not entry.child %}
                 <div class="read-row-actions">
                     <button type="button" class="btn-compact outline secondary" onclick="toggleReadEdit({{ read.id }})">Edit</button>
                     <button type="button" class="btn-compact outline secondary"
                             hx-delete="{{ url_for('books.read_delete', id=read.id, tab='reads') }}"
-                            hx-confirm="Delete this read entry?"
+                            hx-confirm="Delete this read{% if read.progress %} and its {{ read.progress|length }} progress {{ 'update' if read.progress|length == 1 else 'updates' }}{% endif %}?"
                             aria-label="Delete read">&times;</button>
                 </div>
                 {% endif %}
@@ -414,6 +448,43 @@
                     <button type="button" class="btn-compact outline secondary" onclick="toggleReadEdit({{ read.id }})">Cancel</button>
                 </div>
             </form>
+            {% endif %}
+            {% if read.progress %}
+            {# Newest first. A bundle's page shows its books' logs but, as with
+               their reads, they're edited on the book's own page. #}
+            <details class="progress-log"{% if read.status == 'Reading' %} open{% endif %}>
+                <summary>{{ read.progress|length }} progress {{ 'update' if read.progress|length == 1 else 'updates' }}</summary>
+                <ul>
+                    {% for p in read.progress|reverse %}
+                    <li id="progress-{{ p.id }}">
+                        <div class="progress-entry">
+                            <span class="progress-entry-when">{{ p.logged_at.strftime('%a %-d %b %Y, %H:%M') }}</span>
+                            <span>{{ position(p) }}</span>
+                            {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
+                            {% if not entry.child %}
+                            <div class="read-row-actions">
+                                <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Edit</button>
+                                <button type="button" class="btn-compact outline secondary"
+                                        hx-delete="{{ url_for('books.progress_delete', id=p.id, tab='reads') }}"
+                                        hx-confirm="Delete this progress update?"
+                                        aria-label="Delete progress update">&times;</button>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% if not entry.child %}
+                        <form method="post" action="{{ url_for('books.progress_update', id=p.id) }}" class="read-form" id="progress-edit-{{ p.id }}" hidden>
+                            <input type="hidden" name="tab" value="reads">
+                            {{ progress_fields(book, p.unit, p.logged_at, p.value, p.note) }}
+                            <div class="read-form-actions">
+                                <button type="submit" class="btn-compact">Save</button>
+                                <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Cancel</button>
+                            </div>
+                        </form>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
             {% endif %}
         </li>
         {% endfor %}
@@ -570,10 +641,18 @@ document.addEventListener('click', function(e) {
 {% endif %}
 
 <script>
-function toggleAddRead() {
-    var form = document.getElementById('add-read-form');
+function toggleForm(id) {
+    var form = document.getElementById(id);
     form.hidden = !form.hidden;
     if (!form.hidden) form.querySelector('select, input:not([type=hidden])').focus();
+}
+
+function toggleProgressEdit(id) {
+    var form = document.getElementById('progress-edit-' + id);
+    var row = document.querySelector('#progress-' + id + ' .progress-entry');
+    var opening = form.hidden;
+    form.hidden = !opening;
+    row.hidden = opening;
 }
 
 function toggleReadEdit(id) {

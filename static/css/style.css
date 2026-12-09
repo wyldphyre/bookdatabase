@@ -966,6 +966,60 @@ a.detail-chip:hover {
     margin: 0;
 }
 
+.reads-summary-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+/* A read's progress log, under its row */
+.progress-log {
+    margin: 0 0 0.6rem 2.35rem;
+    font-size: 0.82rem;
+}
+
+.progress-log summary {
+    color: var(--pico-muted-color);
+    font-size: 0.8rem;
+}
+
+.progress-log ul {
+    list-style: none;
+    margin: 0.3rem 0 0;
+    padding: 0;
+}
+
+.progress-log li {
+    list-style: none;
+    margin: 0;
+}
+
+.progress-entry {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.25rem 0;
+}
+
+.progress-entry-when {
+    color: var(--pico-muted-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.progress-entry-note {
+    font-style: italic;
+}
+
+/* The unit picker sits beside the number in the full progress form */
+.progress-value-field {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.progress-value-field select {
+    width: auto;
+}
+
 .reads-list {
     list-style: none;
     margin: 0;
@@ -1185,6 +1239,72 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     padding: 0.3rem 0.5rem !important;
     font-size: 0.8rem;
     margin: 0;
+}
+
+/* Reading progress of an active read (dashboard cards and the book page
+   header): a bar, where you are, and a box to log where you are now */
+.read-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    max-width: 22rem;
+}
+
+.read-progress progress {
+    height: 0.4rem;
+    margin: 0;
+}
+
+.read-progress p {
+    margin: 0;
+    font-size: 0.8rem;
+}
+
+.read-progress-done {
+    font-weight: 600;
+    color: var(--pico-primary);
+}
+
+.read-progress-message {
+    color: var(--pico-muted-color);
+}
+
+.read-progress-message--error {
+    color: var(--pico-del-color);
+}
+
+.progress-quick {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+}
+
+/* Pico gives inputs a fixed height and a bottom margin, and stretches
+   submit buttons to full width */
+.progress-quick input[type=number] {
+    flex: 1;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.9rem;
+}
+
+.progress-quick button[type=submit] {
+    width: auto;
+    margin: 0;
+    padding: 0.3rem 0.7rem !important;
+    font-size: 0.8rem;
+}
+
+.progress-unit {
+    font-size: 0.85rem;
+    color: var(--pico-muted-color);
+}
+
+.book-detail .read-progress {
+    margin-bottom: 1rem;
 }
 
 /* Read overlay on cover images */
