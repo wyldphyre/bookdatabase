@@ -1,0 +1,126 @@
+# Reading progress: plan and tracking
+
+Track progress through a read as a log of entries (StoryGraph-style), show it
+on the dashboard, and work out progress through each book in a bundle from the
+bundle's progress, replacing the separate OmniTrack app.
+
+The work is split into phases that can ship separately. Tick items off as they
+land and note the version they shipped in.
+
+## Decisions made
+
+- **The log stores positions, not amounts read.** An entry says "on this date I
+  was at 37%" or "at page 412", not "I read 40 pages". Editing, adding or
+  deleting one entry never changes the others. Pages per session, pace and
+  streaks are worked out from neighbouring entries.
+- **An entry keeps what was entered** (its unit and value, e.g. 37 percent).
+  The converted figure (≈ page 925) is shown, not stored, so it stays right if
+  the page count is corrected, and a whole-number Kindle percentage isn't
+  passed off as an exact page.
+- **Entries belong to a read**, not just a book: a reread starts again from 0,
+  and an abandoned read keeps where it stopped.
+- **Prompt, don't assume.** Reaching 100% offers to complete the read. In a
+  bundle, crossing into the next book asks before starting it, and finishing a
+  book at the boundary asks before completing it. Revisit once it's been used
+  for a while.
+- **Fixing the log never rewrites reads.** Once a read has been started or
+  finished (by hand or from a prompt), it's an ordinary read. Deleting the log
+  entry that finished it doesn't un-finish it; at most the page warns that the
+  two disagree.
+- **Entries record the time of day as well as the date.** It may never be
+  used, but it can't be recovered later if it isn't recorded.
+- **Mainly used from the dashboard on a phone.** The quick update there is a
+  box to type where you are now (as StoryGraph does), not +/- buttons:
+  sessions of 10–20% would mean a lot of tapping. The book page and a laptop
+  are the other places it gets used.
+- **No OmniTrack data migration.** A bundle in progress needs one log entry at
+  its current percentage; OmniTrack kept no history to lose.
+
+## Things found in the data (Dec 2026)
+
+- **The books in a bundle don't add up to the bundle's page count.** Across
+  the 23 bundles, the books' own page counts total 59% to 163% of the
+  bundle's (e.g. Bonded Summoner Omnibus 1–3: 1960 pages, books total 1165;
+  The Weary Dragon Inn 1–3: 568 pages, books total 926). Their counts come
+  from the standalone editions. So a bundle percentage can't be split across
+  its books by page count. Instead each book needs the **page it starts on
+  within the bundle**, as OmniTrack does.
+- `~/Git/omnibus_toc_extractor` already produces those start pages from an
+  epub (JSON: `total_pages` and a `start_page` per book), and its total
+  matches the bundle page count in the database (Bonded Summoner: 1960).
+- 11 books have no page count, so logging by page needs one first.
+- Only 1 audiobook in the library, so audio can wait.
+
+## Phase 1: the log
+
+- [ ] `ReadingProgress` table: read, date and time logged, unit
+      (`page` / `percent`), value, optional note
+- [ ] Work out the fraction of the book read from an entry: pages need the
+      book's page count; percent doesn't
+- [ ] Book page: the active read's log as a list, with add, edit and delete
+      (any date and time can be entered, defaulting to now, so missed days
+      can be filled in later)
+- [ ] Positions are expected to go up but going backwards is allowed (warn,
+      don't block)
+- [ ] Logging on a book with no active read offers to start one, dated the
+      day of the entry
+- [ ] Logging on a book with no page count, by page: ask for the page count
+- [ ] Reaching 100% (or a page at or past the page count) offers to mark the
+      read Completed
+- [ ] Dashboard Currently Reading cards: progress bar with "62% · p. 412 of
+      660"; nothing shown until a read's first entry
+- [ ] Dashboard quick update on each card, without leaving the page: type
+      where you are now (percent, or page for a book logged in pages) and
+      save. A number keypad on a phone, and the box shows the last position
+      so it's clear what's being replaced. Check it on a phone-width screen
+- [ ] Past reads on the book page show where they finished or were abandoned
+- [ ] Backup export/import (`data_transfer.py`) includes the new table
+- [ ] Tests; changelog entry
+
+## Phase 2: bundles (replaces OmniTrack)
+
+- [ ] Start page within the bundle for each book in it (a new column on the
+      child book). A book ends the page before the next one starts; the last
+      ends at the bundle's page count. Pages before the first start are front
+      matter and belong to no book
+- [ ] Bundle form: enter the start pages, checking they rise in order and
+      don't exceed the bundle's page count
+- [ ] Import start pages from the extractor's JSON (match books by series
+      number/order, show the match before saving)
+- [ ] Log entries on a bundle record the bundle's position. Each book's
+      progress is worked out from it, never stored. Bundles still don't get
+      their own read; their books do
+- [ ] Each book's progress as a percentage (for entering in StoryGraph) and in
+      its own pages (its percentage × its own page count)
+- [ ] An entry past a book's end asks to complete that book's read
+- [ ] An entry inside a book with no read asks to start it. If the answer is
+      no (the overflow was percentage rounding), the book shows as not
+      started. Possibly ask only when within one percentage step of the
+      boundary, and start without asking beyond that; decide when building
+- [ ] A "finished this book" action before the boundary, for afterwords and
+      preview chapters that sit inside a book's page range
+- [ ] An entry that skips right over a book asks to confirm (or set real
+      dates for) that book's start and finish
+- [ ] Dashboard: the current book's bar plus a thin bundle bar split into one
+      segment per book
+- [ ] Backup export/import includes the start pages
+- [ ] Tests; changelog entry
+- [ ] Stop using OmniTrack
+
+Later, maybe: drop an epub on the bundle form and extract the start pages in
+the app, folding `omnibus_toc_extractor` in.
+
+## Phase 3: audio
+
+- [ ] Length of an audiobook on the book (hours and minutes)
+- [ ] Log entries in hours and minutes (a third unit), and a percentage shown
+      as a time for an audiobook
+- [ ] Book form, display and backup export/import of the length
+
+## Phase 4: extras (pick from as wanted)
+
+- [ ] Pace and estimated days left, from recent entries
+- [ ] Chart of position over time on the book page
+- [ ] Calendar of reading days / streaks
+- [ ] Pages read per day/month in the statistics, from the log
+- [ ] Progress endpoint in `routes/api.py` for an iOS Shortcut
