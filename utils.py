@@ -159,6 +159,27 @@ def parse_date(date_str):
         return None
 
 
+def parse_date_time(date_str, time_str, keep=None):
+    """A date with an optional time of day (HH:MM, from a time input), or
+    None without a valid date. With no time it's midnight, which stands for
+    "no time of day". If it's `keep` to the minute, `keep` is returned, so
+    saving a form doesn't drop the seconds of a time it only showed."""
+    moment = parse_date(date_str)
+    if moment is None:
+        return None
+    time_str = (time_str or '').strip()
+    if time_str:
+        try:
+            clock = datetime.strptime(time_str[:5], '%H:%M').time()
+        except ValueError:
+            clock = None
+        if clock is not None:
+            moment = datetime.combine(moment.date(), clock)
+    if keep is not None and keep.replace(second=0, microsecond=0) == moment:
+        return keep
+    return moment
+
+
 def parse_id_list(text):
     """The ids in a comma-separated list ("3,17, 42"), skipping anything that
     isn't one."""

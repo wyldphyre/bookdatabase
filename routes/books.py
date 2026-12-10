@@ -9,7 +9,7 @@ from sqlalchemy.orm import joinedload, subqueryload
 from models import (db, Book, Author, Read, ReadingProgress, ReadingQueue, BookFormat, Tag, Series,
                     SeriesRelease, PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES,
                     PROGRESS_UNITS)
-from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_float, parse_id_list, validate_rating,
+from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_date_time, parse_float, parse_id_list, validate_rating,
                    fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
@@ -828,8 +828,8 @@ def read_add(book_id):
         flash('This book already has an active read', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
 
-    start_date = parse_date(request.form.get('start_date'))
-    finish_date = parse_date(request.form.get('finish_date'))
+    start_date = parse_date_time(request.form.get('start_date'), request.form.get('start_date_time'))
+    finish_date = parse_date_time(request.form.get('finish_date'), request.form.get('finish_date_time'))
     if start_date and finish_date and finish_date < start_date:
         flash('Finish date cannot be before the start date', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
@@ -866,8 +866,10 @@ def read_update(id):
             flash('This book already has an active read', 'error')
             return redirect(url_for('books.book_detail', id=read.book_id, tab=tab))
 
-    start_date = parse_date(request.form.get('start_date'))
-    finish_date = parse_date(request.form.get('finish_date'))
+    start_date = parse_date_time(request.form.get('start_date'), request.form.get('start_date_time'),
+                                 keep=read.start_date)
+    finish_date = parse_date_time(request.form.get('finish_date'), request.form.get('finish_date_time'),
+                                  keep=read.finish_date)
     if start_date and finish_date and finish_date < start_date:
         flash('Finish date cannot be before the start date', 'error')
         return redirect(url_for('books.book_detail', id=read.book_id, tab=tab))

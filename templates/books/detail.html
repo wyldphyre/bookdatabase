@@ -6,6 +6,20 @@
 
 {% block page_heading %}{% endblock %}
 
+{# A read's start or finish: a date, and a time of day if you want one.
+   Midnight stands for no time, so it leaves the time box empty. #}
+{% macro read_date_field(label, name, value) %}
+<label>
+    {{ label }}
+    <span class="date-time-field">
+        <input type="date" name="{{ name }}" value="{{ value.strftime('%Y-%m-%d') if value else '' }}" oninput="warnBadDate(this)">
+        <input type="time" name="{{ name }}_time" aria-label="{{ label }} time (optional)"
+               value="{{ value.strftime('%H:%M') if value and (value.hour or value.minute or value.second) else '' }}">
+    </span>
+    <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
+</label>
+{% endmacro %}
+
 {% block content %}
 <div class="book-detail-page">
 {% if not book.page_count %}
@@ -418,16 +432,8 @@
                     <option value="Abandoned">Abandoned</option>
                 </select>
             </label>
-            <label>
-                Start Date
-                <input type="date" name="start_date" oninput="warnBadDate(this)">
-                <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-            </label>
-            <label>
-                Finish Date
-                <input type="date" name="finish_date" oninput="warnBadDate(this)">
-                <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-            </label>
+            {{ read_date_field('Start', 'start_date', none) }}
+            {{ read_date_field('Finish', 'finish_date', none) }}
         </div>
         <div class="read-form-actions">
             <button type="submit" class="btn-compact">Add Read</button>
@@ -492,16 +498,8 @@
                             <option value="Abandoned" {% if read.status == 'Abandoned' %}selected{% endif %}>Abandoned</option>
                         </select>
                     </label>
-                    <label>
-                        Start Date
-                        <input type="date" name="start_date" value="{{ read.start_date.strftime('%Y-%m-%d') if read.start_date else '' }}" oninput="warnBadDate(this)">
-                        <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-                    </label>
-                    <label>
-                        Finish Date
-                        <input type="date" name="finish_date" value="{{ read.finish_date.strftime('%Y-%m-%d') if read.finish_date else '' }}" oninput="warnBadDate(this)">
-                        <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-                    </label>
+                    {{ read_date_field('Start', 'start_date', read.start_date) }}
+                    {{ read_date_field('Finish', 'finish_date', read.finish_date) }}
                 </div>
                 <div class="read-form-actions">
                     <button type="submit" class="btn-compact">Update Read</button>
@@ -571,7 +569,7 @@ document.getElementById('bundle-add-url').addEventListener('keydown', function(e
 })();
 
 function warnBadDate(input) {
-    const warning = input.nextElementSibling;
+    const warning = input.closest('label').querySelector('.date-warning');
     if (!warning || !warning.classList.contains('date-warning')) return;
     if (!input.value) { warning.style.display = 'none'; return; }
     const year = new Date(input.value).getFullYear();

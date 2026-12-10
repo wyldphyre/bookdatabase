@@ -5,7 +5,8 @@
     "changes": [
       "A new Journal page (in the sidebar, after To Be Read) lists your reading a month at a time, newest first: each progress update with how far it moved on from the one before (“31% → 62%, +128 pages”, or back, if you went back), its note, and for a bundle which book in it that put you in, plus the books you started, finished and abandoned, shown on the update that day that started or finished them where there is one. Each day shows the pages read that day. The links at the top move to the previous or next month with anything in it",
       "Progress updates can be edited and deleted from the Journal, and + Log Progress there adds a missed update for any book you're reading (or the bundle it's in), coming back to the Journal afterwards",
-      "The date and time box in the progress forms shows the browser's own calendar button, as the date boxes do, so the button you see is the one you can click"
+      "The date and time box in the progress forms shows the browser's own calendar button, as the date boxes do, so the button you see is the one you can click",
+      "A read's start and finish can have a time of day: editing a read shows its time (a finish from Mark as Completed or the bundle questions has one) and lets you change or clear it, and an empty time box means just the date, as before. Saving a read no longer drops a time it had"
     ]
   },
   {

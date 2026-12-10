@@ -1020,6 +1020,25 @@ a.detail-chip:hover {
     width: auto;
 }
 
+/* A read's date, with its optional time of day beside it, or beneath it
+   where there isn't room for both whole */
+.date-time-field {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.date-time-field input[type="date"] {
+    flex: 1 1 9.5rem;
+    min-width: 0;
+}
+
+.date-time-field input[type="time"] {
+    /* Room for a 12-hour clock's "07:56 PM" and the clock button; it
+       doesn't shrink, as a squeezed time box cuts the AM/PM off */
+    flex: 0 0 9rem;
+}
+
 .reads-list {
     list-style: none;
     margin: 0;
@@ -1028,6 +1047,9 @@ a.detail-chip:hover {
 
 .read-item {
     border-top: 1px solid var(--pico-muted-border-color);
+    /* Pico gives every li a square bullet, which showed beside an open
+       edit form */
+    list-style: none;
 }
 
 .read-row {
@@ -1086,6 +1108,7 @@ a.detail-chip:hover {
 .reading-history select,
 .reading-history input[type="date"],
 .reading-history input[type="datetime-local"],
+.reading-history input[type="time"],
 .reading-history input[type="number"],
 .reading-history input[type="text"] {
     padding: 0.35rem 0.6rem;
@@ -1105,6 +1128,7 @@ a.detail-chip:hover {
 .reading-history select,
 .reading-history input[type="date"],
 .reading-history input[type="datetime-local"],
+.reading-history input[type="time"],
 .reading-history input[type="number"],
 .reading-history input[type="text"] {
     min-height: 2.25rem;
@@ -1124,7 +1148,8 @@ a.detail-chip:hover {
    the field becomes type-only. Drop the decorative image and show the real
    button so the visible icon always is the control. */
 input[type="date"],
-input[type="datetime-local"] {
+input[type="datetime-local"],
+input[type="time"] {
     /* !important: Pico's own date-input selector
        (input:not(...):is([type=date],...)) outranks a plain input[type=date],
        so without this its decorative icon keeps painting behind the real
@@ -1133,7 +1158,8 @@ input[type="datetime-local"] {
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
     opacity: 1;
     margin: 0;
     cursor: pointer;
