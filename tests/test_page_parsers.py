@@ -23,7 +23,7 @@ from capture import _url_key, build_prefill
 from unittest import mock
 
 import scrapers
-from scrapers import book_page_parser, parse_amazon, parse_goodreads, parse_kobo
+from scrapers import book_page_parser, parse_amazon, parse_audible, parse_goodreads, parse_kobo, parse_listening_length
 from utils import amazon_asin
 
 FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures', 'pages')
@@ -197,6 +197,60 @@ class KoboPageTest(unittest.TestCase):
         self.assertEqual(data['detected_format'], 'Audiobook')
 
 
+class AudiobookPageTest(unittest.TestCase):
+    """The same audiobook (a four-book bundle) on Amazon and on Audible."""
+    AMAZON = 'https://www.amazon.com.au/Apocalypse-Tamer-Complete-LitRPG-Bundle/dp/B0D9WH5J4M'
+    AUDIBLE = 'https://www.audible.com.au/pd/Apocalypse-Tamer-The-Complete-Series-Audiobook/B0D9WJVDZC'
+
+    def test_amazon(self):
+        data = parse(parse_amazon, 'amazon-apocalypse-tamer-audiobook.html.gz', self.AMAZON)
+        self.assertEqual(data['title'], 'Apocalypse Tamer: The Complete Series: A LitRPG Series Bundle')
+        # Not the narrator (Jack Voraces) or the publisher (Aethon Audio), also in the byline
+        self.assertEqual(data['authors'], ['Maxime J. Durand', 'Void Herald'])
+        self.assertEqual(data['audio_minutes'], 78 * 60 + 39)
+        self.assertEqual(data['detected_format'], 'Audiobook')
+        self.assertEqual(data['release_date'], '2024-08-20')
+        self.assertNotIn('page_count', data)
+
+    def test_audible(self):
+        data = parse(parse_audible, 'audible-apocalypse-tamer.html.gz', self.AUDIBLE)
+        self.assertEqual(data['title'], 'Apocalypse Tamer: The Complete Series')
+        self.assertEqual(data['subtitle'], 'A LitRPG Series Bundle')
+        self.assertEqual(data['authors'], ['Maxime J. Durand', 'Void Herald'])
+        self.assertEqual(data['audio_minutes'], 78 * 60 + 39)
+        self.assertEqual(data['detected_format'], 'Audiobook')
+        self.assertEqual(data['release_date'], '2024-08-20')
+        self.assertTrue(data['description'].startswith('The Apocalypse Tamer Complete Series Bundle is 4 full books'))
+        self.assertEqual(data['cover_url'], 'https://m.media-amazon.com/images/I/51qYlxPg2XL.jpg')
+        self.assertEqual((data['price'], data['currency']), (16.45, 'AUD'))
+        self.assertEqual(data['audible_url'], self.AUDIBLE)
+
+    def test_audible_series_and_genres(self):
+        data = parse(parse_audible, 'audible-apocalypse-tamer.html.gz', self.AUDIBLE)
+        self.assertEqual(data['series_name'], 'Apocalypse Tamer')
+        self.assertNotIn('series_number', data)                 # a bundle: no part given
+        self.assertEqual(data['series_url'], 'https://www.audible.com.au/series/Apocalypse-Tamer-Audiobooks/B0C1PCG424')
+        # Its genre and theme tags, not its mood ("Witty") or the reviews' star filter
+        self.assertEqual(data['genres'], ['Action & Adventure', 'Dragons & Mythical Creatures', 'Fantasy',
+                                          'Science Fiction', 'LitRPG'])
+
+    def test_length_goes_to_the_form(self):
+        data = parse(parse_audible, 'audible-apocalypse-tamer.html.gz', self.AUDIBLE)
+        data.pop('detected_format')
+        data.pop('genres')
+        self.assertEqual(build_prefill(data, create_tags=False)['audio_minutes'], 4719)
+
+    def test_listening_lengths(self):
+        self.assertEqual(parse_listening_length('Listening Length 78 hours and 39 minutes'), 4719)
+        self.assertEqual(parse_listening_length('78 hrs and 39 mins'), 4719)
+        self.assertEqual(parse_listening_length('PT78H39M'), 4719)
+        self.assertEqual(parse_listening_length('PT45M'), 45)
+        self.assertEqual(parse_listening_length('11 hours'), 660)
+        self.assertEqual(parse_listening_length('1 hour and 1 minute'), 61)
+        self.assertIsNone(parse_listening_length('Unabridged'))
+        self.assertIsNone(parse_listening_length(None))
+
+
 class PrefillPriceTest(unittest.TestCase):
     """On sale: the full price is Cost and the sale price Paid."""
 
@@ -322,12 +376,18 @@ class BookPageDetectionTest(unittest.TestCase):
             ('https://www.amazon.com/gp/product/B0HFBPRB78', 'amazon'),
             ('https://www.kobo.com/au/en/ebook/moss-d-in-space-6', 'kobo'),
             ('https://www.kobo.com/au/en/audiobook/moss-d-in-space-5', 'kobo'),
+            ('https://www.audible.com.au/pd/Apocalypse-Tamer-The-Complete-Series-Audiobook/B0D9WJVDZC', 'audible'),
+            ('https://www.audible.com/pd/B0D9WJVDZC?ref=x', 'audible'),
+            ('https://www.audible.co.uk/pd/Some-Title-Audiobook/B0D9WJVDZC/', 'audible'),
         ]:
             self.assertEqual(book_page_parser(url)[0], source, url)
 
     def test_everything_else_is_refused(self):
         for url in [
             'https://www.kobo.com/au/en/series/sapphic-western-wanderers',
+            'https://www.audible.com.au/series/Apocalypse-Tamer-Audiobooks/B0C1PCG424',
+            'https://www.audible.com.au/search?keywords=tamer',
+            'https://www.audible.com.au.evil.example/pd/B0D9WJVDZC',
             'https://www.goodreads.com/author/show/123',
             'https://evil.example/www.goodreads.com/book/show/1',
             'https://www.goodreads.com.evil.example/book/show/1',
@@ -345,6 +405,8 @@ class UrlKeyTest(unittest.TestCase):
                          _url_key('https://www.amazon.com.au/dp/B0HFBPRB78'))
         self.assertEqual(_url_key('https://www.kobo.com/au/en/ebook/suncatcher-9'),
                          _url_key('https://www.kobo.com/us/en/ebook/suncatcher-9?sId=1'))
+        self.assertEqual(_url_key('https://www.audible.com.au/pd/Apocalypse-Tamer-Audiobook/B0D9WJVDZC?ref=a'),
+                         _url_key('https://www.audible.com/pd/B0D9WJVDZC'))
 
     def test_asin_matches_across_amazon_sites(self):
         self.assertEqual(amazon_asin('https://www.amazon.com/dp/b0hfbprb78'),

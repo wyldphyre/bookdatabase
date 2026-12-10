@@ -12,6 +12,7 @@ from flask import Blueprint, render_template, request
 from sqlalchemy.orm import joinedload, subqueryload
 
 from models import db, Book, Read, ReadingProgress
+from utils import format_duration
 
 journal_bp = Blueprint('journal', __name__)
 
@@ -42,12 +43,15 @@ class Update:
         self.before = before
         self.from_start = from_start
         self.events = []  # reads this update started or finished (see _attach)
-        self.pages = self.percent = None
+        self.pages = self.minutes = self.percent = None
         if before is None and not from_start:
             return
         position, previous = entry.position_page, (before.position_page if before else 0)
+        listened, listened_before = entry.minutes, (before.minutes if before else 0)
         if position is not None and previous is not None:
             self.pages = round(position - previous)
+        elif listened is not None and listened_before is not None:
+            self.minutes = round(listened - listened_before)
         else:
             fraction, previous_fraction = entry.fraction, (before.fraction if before else 0)
             if fraction is not None and previous_fraction is not None:
@@ -55,7 +59,7 @@ class Update:
 
     @property
     def going_back(self):
-        amount = self.pages if self.pages is not None else self.percent
+        amount = next((a for a in (self.pages, self.minutes, self.percent) if a is not None), None)
         return amount is not None and amount < 0
 
 
@@ -161,6 +165,19 @@ def _activity_month(before=None, after=None):
     return datetime(moment.year, moment.month, 1)
 
 
+def _day_totals(day):
+    """What a day's heading says was read: "40 pages", "1h 20m listened",
+    and how many updates couldn't be measured in either, if any could."""
+    totals = []
+    if day['pages']:
+        totals.append(f"{day['pages']} {'page' if day['pages'] == 1 else 'pages'}")
+    if day['minutes']:
+        totals.append(f"{format_duration(day['minutes'])} listened")
+    if totals and day['unmeasured']:
+        totals.append(f"{day['unmeasured']} {'update' if day['unmeasured'] == 1 else 'updates'} without a page count")
+    return totals
+
+
 def journal_choices():
     """What a missed update can be logged on from the Journal: each book being
     read, or for one in a bundle, its bundle (where its progress is logged)."""
@@ -192,13 +209,18 @@ def journal():
 
     days = {}
     for kind, _, day, item in items:
-        days.setdefault(day, {'date': day, 'items': [], 'pages': 0, 'unmeasured': 0})
+        days.setdefault(day, {'date': day, 'items': [], 'pages': 0, 'minutes': 0, 'unmeasured': 0})
         days[day]['items'].append((kind, item))
         if kind == 'update':
             if item.pages is not None:
                 days[day]['pages'] += max(item.pages, 0)
+            elif item.minutes is not None:
+                days[day]['minutes'] += max(item.minutes, 0)
             elif item.percent is not None:
                 days[day]['unmeasured'] += 1
+
+    for day in days.values():
+        day['totals'] = _day_totals(day)
 
     later = _activity_month(after=end) if end <= this_month else None
     if later is None and start < this_month:

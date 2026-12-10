@@ -13,7 +13,7 @@ from series_monitor import start_series_monitor_scheduler
 from template_helpers import register_template_helpers
 from utils import host_allowed, request_host_name, start_thumbnail_backfill
 
-APP_VERSION = '1.26.0'
+APP_VERSION = '1.27.0'
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger('requests')

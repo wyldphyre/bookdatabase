@@ -7,7 +7,7 @@
 
 {# A position as entered, without the converted figure: "34%", "p. 120" #}
 {% macro short_position(entry) -%}
-{%- if entry.unit == 'percent' %}{{ entry.value|num }}%{% else %}p. {{ entry.page }}{% endif -%}
+{%- if entry.unit == 'percent' %}{{ entry.value|num }}%{% elif entry.unit == 'time' %}{{ entry.value|duration }}{% elif entry.unit == 'left' %}{{ entry.value|duration }} left{% else %}p. {{ entry.page }}{% endif -%}
 {%- endmacro %}
 
 {# A read started, finished or abandoned, in Reading History's colours #}
@@ -56,7 +56,7 @@
 <section class="journal-day">
     <h3 class="journal-day-title">
         {{ day.date.strftime('%A %-d %B') }}
-        {% if day.pages %}<span class="secondary">&middot; {{ day.pages }} {{ 'page' if day.pages == 1 else 'pages' }}{% if day.unmeasured %} and {{ day.unmeasured }} {{ 'update' if day.unmeasured == 1 else 'updates' }} without a page count{% endif %}</span>{% endif %}
+        {% if day.totals %}<span class="secondary">&middot; {{ day.totals|join(', ') }}</span>{% endif %}
     </h3>
     <ul class="journal-list">
         {% for kind, item in day['items'] %}
@@ -82,6 +82,8 @@
                         <span>{% if item.before %}{{ short_position(item.before) }} &rarr; {% elif item.from_start %}Start &rarr; {% endif %}{{ position(p) }}</span>
                         {% if item.pages is not none %}
                         <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ -item.pages }}{% else %}+{{ item.pages }}{% endif %} {{ 'page' if item.pages|abs == 1 else 'pages' }}</span>
+                        {% elif item.minutes is not none %}
+                        <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ (-item.minutes)|duration }}{% else %}+{{ item.minutes|duration }}{% endif %}</span>
                         {% elif item.percent is not none %}
                         <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ (-item.percent)|round(1)|num }}%{% else %}+{{ item.percent|round(1)|num }}%{% endif %}</span>
                         {% endif %}

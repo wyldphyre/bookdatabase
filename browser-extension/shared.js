@@ -10,6 +10,7 @@ const BOOK_PAGES = [
   { source: 'Goodreads', host: /(^|\.)goodreads\.com$/, path: /^\/(?:[a-z]{2}\/)?book\/show\/\d+/ },
   { source: 'Amazon', host: /(^|\.)amazon\.[a-z.]+$/, path: /\/(?:dp|gp\/product)\/[A-Za-z0-9]{10}/ },
   { source: 'Kobo', host: /(^|\.)kobo\.com$/, path: /\/(?:ebook|audiobook)\/[^/]+/ },
+  { source: 'Audible', host: /(^|\.)audible\.(?:com|co|ca|de|fr|it|es|in)(?:\.[a-z]{2})?$/, path: /^\/pd\/(?:[^/]+\/)?[A-Z0-9]{10}(?=[/?#]|$)/ },
 ];
 
 function bookPageSource(url) {

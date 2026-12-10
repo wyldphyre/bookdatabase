@@ -94,7 +94,7 @@ async function main() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const source = tab && bookPageSource(tab.url || '');
   if (!source) {
-    setStatus(`Connected to Book Database v${app.version}. Open a book's page on Goodreads, Amazon or Kobo to add it.`, 'ok');
+    setStatus(`Connected to Book Database v${app.version}. Open a book's page on Goodreads, Amazon, Kobo or Audible to add it.`, 'ok');
     return;
   }
 

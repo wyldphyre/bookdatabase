@@ -431,6 +431,19 @@ function toggleForm(id) {
 
 // Swap a progress update's row for its edit form, and back (the book page's
 // logs and the Journal).
+// A progress form's unit picker: a time is entered in hours and minutes
+// boxes, a percentage or page in the one number box
+function progressUnitChanged(select) {
+    var field = select.closest('.progress-value-field');
+    var timed = select.value === 'time' || select.value === 'left';
+    var value = field.querySelector('input[name=value]');
+    value.hidden = value.disabled = timed;
+    value.required = !timed;
+    var boxes = field.querySelector('.progress-time');
+    boxes.hidden = !timed;
+    boxes.querySelectorAll('input').forEach(function (input) { input.disabled = !timed; });
+}
+
 function toggleProgressEdit(id) {
     var form = document.getElementById('progress-edit-' + id);
     var row = document.querySelector('#progress-' + id + ' .progress-entry');

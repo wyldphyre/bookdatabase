@@ -159,6 +159,32 @@ def parse_date(date_str):
         return None
 
 
+def format_duration(minutes):
+    """Minutes as hours and minutes, to the nearest minute: "3h 12m", "45m",
+    "11h"."""
+    hours, mins = divmod(round(minutes), 60)
+    if hours and mins:
+        return f'{hours}h {mins}m'
+    return f'{hours}h' if hours else f'{mins}m'
+
+
+def parse_duration(hours_text, minutes_text):
+    """Minutes from separate hours and minutes boxes. Either may be blank (as
+    0), but not both: None then, and for anything that isn't a whole number
+    of zero or more."""
+    hours_text, minutes_text = (hours_text or '').strip(), (minutes_text or '').strip()
+    if not hours_text and not minutes_text:
+        return None
+    total = 0
+    for text, size in ((hours_text, 60), (minutes_text, 1)):
+        if not text:
+            continue
+        if not text.isdigit():
+            return None
+        total += int(text) * size
+    return total
+
+
 def parse_date_time(date_str, time_str, keep=None):
     """A date with an optional time of day (HH:MM, from a time input), or
     None without a valid date. With no time it's midnight, which stands for

@@ -22,7 +22,13 @@
 
 {% block content %}
 <div class="book-detail-page">
-{% if not book.page_count %}
+{% if book.is_audiobook %}
+{% if not book.audio_minutes %}
+<article class="flash flash-warning">
+    This audiobook has no length. <a href="{{ url_for('books.book_edit', id=book.id) }}">Edit the book</a> to add one.
+</article>
+{% endif %}
+{% elif not book.page_count %}
 <article class="flash flash-warning">
     This book has no page count. <a href="{{ url_for('books.book_edit', id=book.id) }}">Edit the book</a> to add one.
 </article>
@@ -62,6 +68,11 @@
                         <a href="https://www.kobo.com/au/en/search?query={{ search_q }}" target="_blank" rel="noopener">Find on Kobo</a>
                         {% endif %}
                     </li>
+                    {% if book.audible_url %}
+                    <li><a href="{{ book.audible_url|safe_href }}" target="_blank" rel="noopener">View on Audible</a></li>
+                    {% elif book.format and book.format.name == 'Audiobook' %}
+                    <li><a href="https://www.audible.com.au/search?keywords={{ search_q }}" target="_blank" rel="noopener">Find on Audible</a></li>
+                    {% endif %}
                 </ul>
             </div>
         </div>
@@ -133,6 +144,9 @@
             {% endif %}
             {% if book.page_count %}
             <span class="detail-fact"><span class="detail-fact-label">Pages</span> {{ book.page_count }}</span>
+            {% endif %}
+            {% if book.audio_minutes %}
+            <span class="detail-fact"><span class="detail-fact-label">Length</span> {{ book.audio_minutes|duration }}</span>
             {% endif %}
             {% if book.date_purchased %}
             <span class="detail-fact"><span class="detail-fact-label">Purchased</span> {{ book.date_purchased.strftime('%Y-%m-%d') }}</span>

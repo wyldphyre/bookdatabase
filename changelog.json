@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.27.0",
+    "date": "2026-12-10",
+    "changes": [
+      "Audiobooks: a book can have its length (hours and minutes, on its Edit page), shown on the book page, the dashboard and the queue in place of its page count",
+      "An audiobook's page asks for its length when it has none, rather than for a page count, and its progress form no longer asks for the number of pages",
+      "Progress through an audiobook with a length is logged in hours and minutes, from the dashboard card, the book page or the Journal, and a percentage is shown as a time (“50% · ≈ 5h 50m of 11h 40m”)",
+      "Or log the time left, as some players show it: pick “time left” in the progress form on the book page or the Journal (“9h 8m left of 11h 40m”). The dashboard's quick update then asks for the time left too, until you log a different way",
+      "The Journal measures listening in time: “1h → 1h 45m, +45m”, with each day's time listened beside its pages read",
+      "Audible book pages can be added from the browser extension or the Shortcut, as Kobo's can: title, subtitle, authors, length, series, genres, cover, price and release date. Books gain an Audible link (on the Edit page, and View on Audible on the book page)",
+      "Adding an audiobook from Amazon fills in its length, and no longer adds its narrator and publisher as authors",
+      "A subtitle on a page you add a book from now fills in the form's Subtitle"
+    ]
+  },
+  {
     "version": "1.26.0",
     "date": "2026-12-10",
     "changes": [

@@ -7,7 +7,7 @@ from models import db, BookFormat, AuthorGender, NOT_SPECIFIED_FORMAT
 
 logger = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 19
+CURRENT_SCHEMA_VERSION = 21
 
 
 @event.listens_for(Engine, 'connect')
@@ -387,6 +387,20 @@ def run_migrations():
                 cursor.execute("ALTER TABLE reading_progress_new RENAME TO reading_progress")
             cursor.execute("CREATE INDEX IF NOT EXISTS ix_reading_progress_read_id ON reading_progress (read_id)")
             cursor.execute("CREATE INDEX IF NOT EXISTS ix_reading_progress_bundle_id ON reading_progress (bundle_id)")
+            conn.commit()
+
+        if version < 20:
+            # Audiobook progress: a book's length, to measure it in time
+            cursor.execute("PRAGMA table_info(book)")
+            if 'audio_minutes' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN audio_minutes INTEGER")
+            conn.commit()
+
+        if version < 21:
+            # Importing audiobooks: a book's Audible page
+            cursor.execute("PRAGMA table_info(book)")
+            if 'audible_url' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN audible_url VARCHAR(500)")
             conn.commit()
 
         if version < CURRENT_SCHEMA_VERSION:

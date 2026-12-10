@@ -164,6 +164,9 @@ class Book(db.Model):
     date_added = db.Column(db.DateTime, nullable=False, default=datetime.now, index=True)
     description = db.Column(db.Text)
     page_count = db.Column(db.Integer)
+    # An audiobook's length, in minutes. A book with one is listened to: its
+    # progress is measured in time rather than pages (see measured_in_time).
+    audio_minutes = db.Column(db.Integer)
     series_id = db.Column(db.Integer, db.ForeignKey('series.id'), index=True)
     series_number = db.Column(db.Float)
     format_id = db.Column(db.Integer, db.ForeignKey('book_format.id'), nullable=False, index=True)
@@ -180,6 +183,7 @@ class Book(db.Model):
     # The ASIN in amazon_url, set whenever amazon_url is (see _sync_asin)
     amazon_asin = db.Column(db.String(10))
     kobo_url = db.Column(db.String(500))
+    audible_url = db.Column(db.String(500))
     parent_id = db.Column(db.Integer, db.ForeignKey('book.id'), index=True)
     # Independent flags: a book you don't own can be one you want to read, and
     # so can one you do. Not indexed — nearly every book is owned and not on
@@ -363,10 +367,27 @@ class Book(db.Model):
         return None if position is None else place.fraction_at(position)
 
     @property
+    def is_audiobook(self):
+        """Listened to rather than read: its format is Audiobook, or it has a
+        length. Its length matters, not its page count."""
+        return bool(self.audio_minutes) or bool(self.format and self.format.name == 'Audiobook')
+
+    @property
+    def measured_in_time(self):
+        """Whether progress through this book is measured in time: it's an
+        audiobook with a length. Its percentages are shown as a time, not a
+        page, and listening isn't counted as pages read. A bundle's progress
+        places its books by page, so a bundle never is."""
+        return bool(self.audio_minutes) and not self.bundle_children
+
+    @property
     def default_progress_unit(self):
-        """How progress is first entered: pages for a printed book or comic
-        with a page count (they show page numbers), percent otherwise
-        (e-readers show a percentage)."""
+        """How progress is first entered: time for an audiobook with a length
+        (players show the time), pages for a printed book or comic with a
+        page count (they show page numbers), percent otherwise (e-readers
+        show a percentage)."""
+        if self.measured_in_time:
+            return 'time'
         if self.page_count and self.format and self.format.name in PAGE_FORMATS:
             return 'page'
         return 'percent'
@@ -429,8 +450,10 @@ class BundleRange:
         return (self.first - 1) / total * 100
 
 
-# How a progress entry was entered
-PROGRESS_UNITS = ('percent', 'page')
+# How a progress entry was entered: 'time' is minutes into an audiobook,
+# 'left' minutes still to go (what some players show)
+PROGRESS_UNITS = ('percent', 'page', 'time', 'left')
+TIME_UNITS = ('time', 'left')
 # Formats that show page numbers rather than a percentage
 PAGE_FORMATS = ('Hardcover', 'Paperback', 'Comic Archive')
 
@@ -476,20 +499,39 @@ class ReadingProgress(db.Model):
     @property
     def position_page(self):
         """The page this entry puts you at, as a number that can fall between
-        pages (a percentage of the page count); None without a page count."""
+        pages (a percentage of the page count); None without a page count, or
+        in an audiobook measured in time (its page count is the print
+        edition's, and listening isn't pages read)."""
         if self.unit == 'page':
             return self.value
+        if self.unit in TIME_UNITS or self.book.measured_in_time:
+            return None
         pages = self.book.page_count
         return self.value / 100 * pages if pages else None
 
     @property
     def fraction(self):
-        """How far through the book, 0 to 1; None for a page with no page
-        count to measure it against."""
+        """How far through the book, 0 to 1; None for a page or time with no
+        page count or length to measure it against."""
         if self.unit == 'percent':
             return self.value / 100
-        pages = self.book.page_count
-        return min(self.value / pages, 1.0) if pages else None
+        whole = self.book.audio_minutes if self.unit in TIME_UNITS else self.book.page_count
+        if not whole:
+            return None
+        if self.unit == 'left':
+            return max(1 - self.value / whole, 0.0)
+        return min(self.value / whole, 1.0)
+
+    @property
+    def minutes(self):
+        """How far into an audiobook this entry puts you, in minutes; None
+        unless the book is measured in time."""
+        if self.unit == 'time':
+            return self.value
+        fraction = self.fraction
+        if fraction is None or not self.book.measured_in_time:
+            return None
+        return fraction * self.book.audio_minutes
 
     @property
     def percent(self):

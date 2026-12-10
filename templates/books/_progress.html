@@ -1,15 +1,37 @@
 {# Reading progress pieces shared by the dashboard and the book page. #}
 
 {# Where an entry put you: the value as entered, then the other figure
-   worked out from the page count ("62% · ≈ p. 409 of 660"). #}
+   worked out from the page count ("62% · ≈ p. 409 of 660"), or for an
+   audiobook its length ("62% · ≈ 7h 14m of 11h 40m"). #}
 {% macro position(entry) -%}
-{%- set pages = entry.book.page_count -%}
-{%- if entry.unit == 'percent' -%}
-{{ entry.value|num }}%{% if pages %} <span class="secondary">&middot; &asymp; p. {{ entry.page }} of {{ pages }}</span>{% endif %}
+{%- set book = entry.book -%}
+{%- if entry.unit == 'time' -%}
+{{ entry.value|duration }}{% if entry.percent is not none %} of {{ book.audio_minutes|duration }} <span class="secondary">&middot; {{ entry.percent|round|int }}%</span>{% endif %}
+{%- elif entry.unit == 'left' -%}
+{{ entry.value|duration }} left{% if entry.percent is not none %} of {{ book.audio_minutes|duration }} <span class="secondary">&middot; {{ entry.percent|round|int }}%</span>{% endif %}
+{%- elif entry.unit == 'percent' -%}
+{{ entry.value|num }}%{% if entry.minutes is not none %} <span class="secondary">&middot; &asymp; {{ entry.minutes|duration }} of {{ book.audio_minutes|duration }}</span>{% elif entry.page is not none %} <span class="secondary">&middot; &asymp; p. {{ entry.page }} of {{ book.page_count }}</span>{% endif %}
 {%- else -%}
-p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot; {{ entry.percent|round|int }}%</span>{% endif %}
+p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class="secondary">&middot; {{ entry.percent|round|int }}%</span>{% endif %}
 {%- endif %}
 {%- endmacro %}
+
+{# Hours and minutes boxes for a time into an audiobook, or left of one. A
+   phone's number keypad has no colon, so it's two boxes rather than "3:12".
+   `left` labels them as the time left. #}
+{% macro duration_boxes(minutes, label, disabled=false, placeholder=none, left=false) %}
+{% set whole = minutes|round|int if minutes is not none else none %}
+<span class="duration-field progress-time"{% if disabled %} hidden{% endif %}>
+    <input type="number" name="hours" min="0" step="1" inputmode="numeric" aria-label="Hours {{ 'left in' if left else 'into' }} {{ label }}"
+           value="{{ whole // 60 if whole is not none else '' }}"
+           {% if placeholder is not none %}placeholder="{{ (placeholder|round|int) // 60 }}"{% endif %}{% if disabled %} disabled{% endif %}>
+    <span>h</span>
+    <input type="number" name="minutes" min="0" step="1" inputmode="numeric" aria-label="Minutes {{ 'left in' if left else 'into' }} {{ label }}"
+           value="{{ whole % 60 if whole is not none else '' }}"
+           {% if placeholder is not none %}placeholder="{{ (placeholder|round|int) % 60 }}"{% endif %}{% if disabled %} disabled{% endif %}>
+    <span>m{% if left %} left{% endif %}</span>
+</span>
+{% endmacro %}
 
 {# The fields of the full add/edit form (the Reading History tab, the
    Journal). Any date and time can be given, so missed updates can be filled
@@ -22,16 +44,26 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
     </label>
     <label>
         Where you were
+        {# A time is two boxes, swapped in for the number by progressUnitChanged #}
+        {% set timed = unit in ('time', 'left') %}
         <span class="progress-value-field">
-            <input type="number" name="value" min="0" step="any" inputmode="decimal" required
-                   value="{{ value|num if value is not none else '' }}">
-            <select name="unit" aria-label="Unit">
+            <input type="number" name="value" min="0" step="any" inputmode="decimal"
+                   value="{{ value|num if value is not none and not timed else '' }}"
+                   {% if timed %}hidden disabled{% else %}required{% endif %}>
+            {{ duration_boxes(value if timed else none, 'the book', disabled=not timed) }}
+            <select name="unit" aria-label="Unit" onchange="progressUnitChanged(this)">
                 <option value="percent"{% if unit == 'percent' %} selected{% endif %}>%</option>
+                {% if not (book and book.measured_in_time) or unit == 'page' %}
                 <option value="page"{% if unit == 'page' %} selected{% endif %}>page</option>
+                {% endif %}
+                {% if not book or book.measured_in_time or timed %}
+                <option value="time"{% if unit == 'time' %} selected{% endif %}>time</option>
+                <option value="left"{% if unit == 'left' %} selected{% endif %}>time left</option>
+                {% endif %}
             </select>
         </span>
     </label>
-    {% if book and not book.page_count %}
+    {% if book and not book.page_count and not book.is_audiobook %}
     <label>
         Pages in the book
         <input type="number" name="page_count" min="1" step="1" inputmode="numeric">

@@ -8,8 +8,9 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.orm import joinedload, subqueryload
 from models import (db, Book, Author, Read, ReadingProgress, ReadingQueue, BookFormat, Tag, Series,
                     SeriesRelease, PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES,
-                    PROGRESS_UNITS)
-from utils import (allowed_file, cover_file_path, form_link, parse_date, parse_date_time, parse_float, parse_id_list, validate_rating,
+                    PROGRESS_UNITS, TIME_UNITS)
+from utils import (allowed_file, cover_file_path, form_link, format_duration, parse_date, parse_date_time,
+                   parse_duration, parse_float, parse_id_list, validate_rating,
                    fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
@@ -552,6 +553,12 @@ def save_book(book):
         book.description = request.form.get('description', '').strip() or None
         page_count = _form_amount('page_count', 'Page count', errors)
         book.page_count = int(page_count) if page_count else None
+        if (request.form.get('audio_hours') or '').strip() or (request.form.get('audio_mins') or '').strip():
+            book.audio_minutes = parse_duration(request.form.get('audio_hours'), request.form.get('audio_mins'))
+            if not book.audio_minutes:
+                errors.append('An audiobook length is whole hours and minutes, more than 0')
+        else:
+            book.audio_minutes = None
         book.format_id = format_id
         book.series_id = request.form.get('series_id', type=int) or None
         book.series = db.session.get(Series, book.series_id) if book.series_id else None
@@ -570,6 +577,7 @@ def save_book(book):
         book.goodreads_url = form_link(request.form, 'goodreads_url', 'Goodreads link', warnings)
         book.amazon_url = form_link(request.form, 'amazon_url', 'Amazon link', warnings)
         book.kobo_url = form_link(request.form, 'kobo_url', 'Kobo link', warnings)
+        book.audible_url = form_link(request.form, 'audible_url', 'Audible link', warnings)
 
         author_ids = parse_id_list(','.join(request.form.getlist('authors')))
         book.authors = Author.query.filter(Author.id.in_(author_ids)).all() if author_ids else []
@@ -951,7 +959,13 @@ def _progress_from_form(form, book, read, entry=None):
         default_unit = book.bundle_progress_unit if book.bundle_children else book.default_progress_unit
     unit = form.get('unit') or default_unit
     if unit not in PROGRESS_UNITS:
-        return None, None, ['Progress is entered as a percentage or a page number']
+        return None, None, ['Progress is entered as a percentage, a page number or a time']
+    if unit in TIME_UNITS and not book.measured_in_time:
+        if book.bundle_children:
+            return None, None, ["A bundle's progress is entered as a percentage or a page number"]
+        return None, None, ["Logging by time needs the audiobook's length. Add it on the book's Edit page"]
+    if unit == 'page' and book.measured_in_time:
+        return None, None, ['An audiobook is logged by time or percentage']
 
     page_count = book.page_count
     new_page_count = None
@@ -962,9 +976,17 @@ def _progress_from_form(form, book, read, entry=None):
         else:
             page_count = new_page_count = int(number)
 
-    value = parse_float((form.get('value') or '').strip().rstrip('%').strip())
+    if unit in TIME_UNITS:
+        value = parse_duration(form.get('hours'), form.get('minutes'))
+    else:
+        value = parse_float((form.get('value') or '').strip().rstrip('%').strip())
     if value is None or value < 0:
-        errors.append('Enter where you are as a ' + ('percentage' if unit == 'percent' else 'page number'))
+        errors.append('Enter where you are as ' + {'percent': 'a percentage', 'page': 'a page number',
+                                                    'time': 'hours and minutes',
+                                                    'left': 'the hours and minutes left'}[unit])
+    elif unit in TIME_UNITS and value > book.audio_minutes:
+        errors.append(f"The audiobook is {format_duration(book.audio_minutes)} long. "
+                      f"If that's wrong, correct its length")
     elif unit == 'percent' and value > 100:
         errors.append("A percentage can't be more than 100")
     elif unit == 'page':
@@ -1008,6 +1030,10 @@ def _progress_back(book_id):
 
 
 def _position_label(entry):
+    if entry.unit == 'time':
+        return format_duration(entry.value)
+    if entry.unit == 'left':
+        return f'{format_duration(entry.value)} left'
     return f'{entry.value:g}%' if entry.unit == 'percent' else f'page {entry.page}'
 
 

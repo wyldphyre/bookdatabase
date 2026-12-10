@@ -202,12 +202,36 @@ Decided when building:
   progress yet, so there was no real data to check a plan against. Revisit
   once there's a few months of updates, if the Journal gets slow.
 
-## Phase 4: audio
+## Phase 4: audio (done in v1.27.0)
 
-- [ ] Length of an audiobook on the book (hours and minutes)
-- [ ] Log entries in hours and minutes (a third unit), and a percentage shown
+- [x] Length of an audiobook on the book (hours and minutes)
+- [x] Log entries in hours and minutes (a third unit), and a percentage shown
       as a time for an audiobook
-- [ ] Book form, display and backup export/import of the length
+- [x] Book form, display and backup export/import of the length
+- [x] Tests; changelog entry
+
+Decided when building:
+- `Book.audio_minutes`, in whole minutes (schema v20). An entry's `time`
+  value is minutes into the book.
+- A book with a length is measured in time (`Book.measured_in_time`),
+  whatever its format: its percentages show as a time, it's logged by time
+  or percentage (not page), and its updates have no page position, so the
+  Journal counts them as time listened, not pages read. Its page count is
+  the print edition's and is left alone.
+- A time is typed into two boxes, hours and minutes, as a phone's number
+  keypad has no colon. The unit picker in the full form swaps them in for
+  the number box (`progressUnitChanged` in base.html).
+- Bundles stay in percent and pages: their books are placed by page.
+- The time left can be logged instead (unit `left`, kept as entered, like
+  the others): "9h 8m left of 11h 40m". It's picked in the full form; the
+  dashboard's quick update, as with % and pages, follows the last update's
+  unit, so it asks for the time left after one has been logged.
+- Not done: playback speed.
+- Importing audiobooks: Amazon audiobook pages give their length ("Listening
+  Length") and leave the narrator and publisher out of the authors; Audible
+  pages are read from their schema.org Audiobook data (capture only, like
+  Kobo). Books gain `audible_url` (schema v21). Kobo audiobook pages still
+  give no length: there's no saved one to build it against yet.
 
 ## Phase 5: extras (pick from as wanted)
 

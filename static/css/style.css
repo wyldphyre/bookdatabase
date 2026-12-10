@@ -1337,6 +1337,55 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     color: var(--pico-muted-color);
 }
 
+/* Hours and minutes boxes: an audiobook's length, and a time into one */
+.duration-field {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.duration-field[hidden] {
+    display: none;
+}
+
+.duration-field > span {
+    font-size: 0.85rem;
+    color: var(--pico-muted-color);
+}
+
+.duration-field input[type=number] {
+    flex: 1 1 3.5rem;
+    min-width: 0;
+    /* No spinner arrows: they take half of a small box */
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+.duration-field input[type=number]::-webkit-inner-spin-button,
+.duration-field input[type=number]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+/* Pico spaces an input below its label only when it's the label's own
+   child, so these boxes need it set to line up with their neighbours */
+.edit-form .duration-field {
+    margin-top: calc(var(--pico-spacing) * 0.25);
+}
+
+/* On a dashboard card, room for both boxes and the Log button */
+.progress-quick .duration-field {
+    gap: 0.15rem;
+}
+
+.progress-quick .duration-field input[type=number] {
+    flex: 1 1 0;
+    min-width: 1.8rem;
+    padding: 0.3rem 0.35rem;
+}
+
 .book-detail .read-progress {
     margin-bottom: 1rem;
 }

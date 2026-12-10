@@ -10,7 +10,7 @@
    e-reader shows for it.
 
    Expects `read` and `source`; `errors` and `notice` come back from a save. #}
-{% from 'books/_progress.html' import position, bundle_bar %}
+{% from 'books/_progress.html' import position, bundle_bar, duration_boxes %}
 {% set book = read.book %}
 {% set bundle = book.parent %}
 <div class="read-progress" id="read-progress-{{ read.id }}">
@@ -50,12 +50,19 @@
         <input type="hidden" name="read_id" value="{{ read.id }}">
         <input type="hidden" name="unit" value="{{ unit }}">
         {% if source == 'dashboard' %}<input type="hidden" name="source" value="dashboard">{% endif %}
+        {% if unit in ('time', 'left') %}
+        {# The box shows the last position, in the unit it asks for #}
+        {% set done = latest.minutes if latest and latest.minutes is not none else 0 %}
+        {{ duration_boxes(none, target.title, placeholder=(target.audio_minutes - done if unit == 'left' else done),
+                          left=unit == 'left') }}
+        {% else %}
         {% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
         <input type="number" name="value" required min="0"
                {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if target.page_count %}max="{{ target.page_count }}"{% endif %} step="1" inputmode="numeric"{% endif %}
                placeholder="{{ latest.value|num if latest else '0' }}"
                aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ target.title }}">
         {% if unit == 'percent' %}<span class="progress-unit">%</span>{% endif %}
+        {% endif %}
         <button type="submit" class="btn-compact">Log</button>
     </form>
     {% if errors %}

@@ -1,4 +1,5 @@
 import re
+import json
 import logging
 import time
 import threading
@@ -220,6 +221,40 @@ def parse_page_date(text):
     return None
 
 
+_HOURS = re.compile(r'(\d+)\s*(?:hours?|hrs?|h)\b', re.IGNORECASE)
+_MINUTES = re.compile(r'(\d+)\s*(?:minutes?|mins?|m)\b', re.IGNORECASE)
+
+
+def parse_listening_length(text):
+    """An audiobook's length in minutes from how the stores write it ("78
+    hours and 39 minutes", "78 hrs and 39 mins", ISO "PT78H39M"), or None."""
+    text = text or ''
+    iso = re.fullmatch(r'\s*PT(?:(\d+)H)?(?:(\d+)M)?(?:\d+(?:\.\d+)?S)?\s*', text)
+    if iso and (iso.group(1) or iso.group(2)):
+        return int(iso.group(1) or 0) * 60 + int(iso.group(2) or 0)
+    hours, minutes = _HOURS.search(text), _MINUTES.search(text)
+    if not hours and not minutes:
+        return None
+    total = (int(hours.group(1)) * 60 if hours else 0) + (int(minutes.group(1)) if minutes else 0)
+    return total or None
+
+
+# Byline roles that aren't the book's authors: an audiobook's byline also
+# credits its narrator and publisher ("Jack Voraces (Narrator)")
+_NOT_AUTHOR_ROLES = {'narrator', 'publisher', 'reader', 'producer'}
+
+
+def _amazon_byline_role_skipped(el):
+    """Whether a byline name is credited only in roles that aren't writing it."""
+    holder = el if 'author' in (el.get('class') or []) else el.find_parent(class_='author')
+    contribution = holder.select_one('.contribution') if holder else None
+    if not contribution:
+        return False
+    roles = {r.strip().lower() for r in contribution.get_text(' ', strip=True).strip('(), ').split(',')}
+    roles.discard('')
+    return bool(roles) and roles <= _NOT_AUTHOR_ROLES
+
+
 def parse_amazon(soup, url):
     """Book data from an Amazon product page, whether fetched here or captured
     from the browser (where it's the page as rendered, so late-loading parts
@@ -243,6 +278,8 @@ def parse_amazon(soup, url):
         seen = set()
         authors = []
         for el in author_els:
+            if _amazon_byline_role_skipped(el):
+                continue
             name = el.get_text(strip=True)
             if name and name not in seen:
                 seen.add(name)
@@ -289,6 +326,20 @@ def parse_amazon(soup, url):
             if match:
                 data['page_count'] = int(match.group(1))
                 break
+
+    # An audiobook's length: the details carousel, or the detail bullets
+    # ("Listening Length : 78 hours and 39 minutes")
+    length_el = soup.select_one('#rpi-attribute-audiobook_details-listening_length')
+    length = parse_listening_length(length_el.get_text(' ', strip=True)) if length_el else None
+    if not length:
+        for detail in soup.select('#detailBullets_feature_div li, #productDetailsTable .content li'):
+            text = detail.get_text(' ', strip=True)
+            if 'listening length' in text.lower():
+                length = parse_listening_length(text)
+                if length:
+                    break
+    if length:
+        data['audio_minutes'] = length
 
     # Publication date: the book details carousel, or the older detail
     # bullets ("Publication date : 11 Aug. 2026", or in the Publisher line)
@@ -584,11 +635,116 @@ def parse_kobo(soup, url):
     return data if data.get('title') else None
 
 
+def _json_scripts(soup, kind):
+    """The parsed contents of a page's <script type="kind"> blocks, skipping
+    any that don't parse."""
+    found = []
+    for script in soup.find_all('script', type=kind):
+        try:
+            found.append(json.loads(script.string or '', strict=False))
+        except ValueError:
+            continue
+    return found
+
+
+def parse_audible(soup, url):
+    """Book data from an Audible audiobook page. Only ever captured from the
+    browser, as Kobo pages are.
+
+    The page carries its details as data: a schema.org Audiobook record
+    (title, authors, narrators, length, date, cover, price) and the product
+    metadata blocks (series). The narrators aren't authors, so they're left
+    out."""
+    data = {}
+
+    record = None
+    for block in _json_scripts(soup, 'application/ld+json'):
+        for item in block if isinstance(block, list) else [block]:
+            if isinstance(item, dict) and item.get('@type') == 'Audiobook':
+                record = item
+                break
+        if record:
+            break
+    record = record or {}
+
+    title_el = soup.select_one('adbl-title-lockup [slot="title"]')
+    title = title_el.get_text(strip=True) if title_el else record.get('name')
+    if title:
+        data['title'] = title.strip()
+    subtitle_el = soup.select_one('adbl-title-lockup [slot="subtitle"]')
+    if subtitle_el and subtitle_el.get_text(strip=True):
+        data['subtitle'] = subtitle_el.get_text(strip=True)
+
+    authors = []
+    for person in record.get('author') or []:
+        name = (person.get('name') or '').strip() if isinstance(person, dict) else ''
+        if name and name not in authors:
+            authors.append(name)
+    if authors:
+        data['authors'] = authors
+
+    if record.get('description'):
+        data['description'] = get_text_with_linebreaks(BeautifulSoup(record['description'], 'html.parser'))
+
+    # The cover's size is in its name ("._SL500_"); without it, it's full size
+    cover = record.get('image')
+    if cover:
+        data['cover_url'] = re.sub(r'\._[A-Z]{2}[^/]*_(?=\.\w+$)', '', cover)
+
+    length = parse_listening_length(record.get('duration'))
+    release = record.get('datePublished')
+    metadata = {}
+    for block in _json_scripts(soup, 'application/json'):
+        if isinstance(block, dict):
+            metadata.update(block)
+    if not length:
+        length = parse_listening_length(metadata.get('duration'))
+    if length:
+        data['audio_minutes'] = length
+    if release and re.fullmatch(r'\d{4}-\d{2}-\d{2}', release):
+        data['release_date'] = release
+
+    # "series": [{"part": "Book 2", "name": ..., "url": ...}]: the first is the book's own
+    series = metadata.get('series') or []
+    if series and isinstance(series[0], dict) and series[0].get('name'):
+        data['series_name'] = series[0]['name'].strip()
+        if series[0].get('url'):
+            data['series_url'] = urljoin(url, series[0]['url']).split('?')[0]
+        m = re.search(r'(\d+(?:\.\d+)?)', series[0].get('part') or '')
+        if m:
+            data['series_number'] = float(m.group(1))
+
+    # Its genre and theme tags ("Fantasy", "LitRPG"); not moods ("Witty")
+    genres = []
+    for chip in soup.select('adbl-chip-group.product-topictag-impression adbl-chip'):
+        name = chip.get_text(' ', strip=True)
+        if re.search(r'/tag/(?:genre|theme)/', chip.get('href', '')) and name and name not in genres:
+            genres.append(name)
+    if genres:
+        data['genres'] = genres
+
+    offer = record.get('offers')
+    offer = offer[0] if isinstance(offer, list) and offer else offer
+    if isinstance(offer, dict):
+        try:
+            data['price'] = float(str(offer.get('price')).replace(',', ''))
+            data['currency'] = offer.get('priceCurrency') or ''
+        except (TypeError, ValueError):
+            pass
+
+    data['detected_format'] = 'Audiobook'
+    data['audible_url'] = url
+
+    return data if data.get('title') else None
+
+
 # A book page on each site a page can be captured from, as (source, parser).
 _BOOK_PAGES = [
     (re.compile(r'(^|\.)goodreads\.com$'), re.compile(r'^/(?:[a-z]{2}/)?book/show/\d+'), 'goodreads', parse_goodreads),
     (re.compile(r'(^|\.)amazon\.[a-z.]+$'), AMAZON_PRODUCT_PATH, 'amazon', parse_amazon),
     (re.compile(r'(^|\.)kobo\.com$'), re.compile(r'/(?:ebook|audiobook)/[^/]+'), 'kobo', parse_kobo),
+    # audible.com, .co.uk, .com.au, .de, .co.jp…: a country code at most after the name
+    (re.compile(r'(^|\.)audible\.(?:com|co|ca|de|fr|it|es|in)(?:\.[a-z]{2})?$'), re.compile(r'^/pd/(?:[^/]+/)?[A-Z0-9]{10}(?=[/?#]|$)'), 'audible', parse_audible),
 ]
 
 
