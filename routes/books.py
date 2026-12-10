@@ -1,4 +1,5 @@
 import logging
+import re
 import os
 import html
 from datetime import date, datetime, timedelta
@@ -20,6 +21,8 @@ from scrapers import (scrape_amazon, scrape_goodreads, search_amazon_for_book,
                       search_goodreads_for_book, book_page_parser, ScrapeBlockedError)
 
 books_bp = Blueprint('books', __name__)
+
+JOURNAL_MONTH = re.compile(r'\d{4}-\d{2}')
 
 logger = logging.getLogger(__name__)
 
@@ -993,6 +996,15 @@ def _progress_from_form(form, book, read, entry=None):
     return fields, new_page_count, errors
 
 
+def _progress_back(book_id):
+    """Where to go after saving, fixing or deleting a progress update: the
+    Journal month it was done from (journal=YYYY-MM), or the book's page."""
+    month = request.values.get('journal', '')
+    if JOURNAL_MONTH.fullmatch(month):
+        return url_for('journal.journal', month=month)
+    return url_for('books.book_detail', id=book_id, tab=_active_tab())
+
+
 def _position_label(entry):
     return f'{entry.value:g}%' if entry.unit == 'percent' else f'page {entry.page}'
 
@@ -1021,8 +1033,7 @@ def progress_add(book_id):
         return _bundle_progress_add(book)
     from_dashboard = request.form.get('source') == 'dashboard'
     htmx = bool(request.headers.get('HX-Request'))
-    back = (url_for('books.dashboard') if from_dashboard
-            else url_for('books.book_detail', id=book_id, tab=_active_tab()))
+    back = url_for('books.dashboard') if from_dashboard else _progress_back(book_id)
     read = book.active_read
 
     def refused(errors):
@@ -1082,8 +1093,7 @@ def _bundle_progress_add(bundle):
     happens in the card; `read_id` is that card's read."""
     from_dashboard = request.form.get('source') == 'dashboard'
     htmx = bool(request.headers.get('HX-Request'))
-    back = (url_for('books.dashboard') if from_dashboard
-            else url_for('books.book_detail', id=bundle.id, tab=_active_tab()))
+    back = url_for('books.dashboard') if from_dashboard else _progress_back(bundle.id)
     card_read = db.session.get(Read, request.form.get('read_id', type=int) or 0) if from_dashboard else None
     if card_read is not None and card_read.status != 'Reading':
         card_read = None
@@ -1161,7 +1171,7 @@ def progress_update(id):
     a bundle nothing is asked: fixing the log never rewrites reads."""
     entry = db.get_or_404(ReadingProgress, id)
     book = entry.book
-    back = url_for('books.book_detail', id=book.id, tab=_active_tab())
+    back = _progress_back(book.id)
     fields, page_count, errors = _progress_from_form(request.form, book, entry.read, entry=entry)
     if errors:
         for error in errors:
@@ -1186,7 +1196,7 @@ def progress_delete(id):
     db.session.delete(entry)
     db.session.commit()
     flash('Progress update deleted', 'success')
-    target = url_for('books.book_detail', id=book_id, tab=_active_tab())
+    target = _progress_back(book_id)
     if request.headers.get('HX-Request'):
         return '', 200, {'HX-Redirect': target}
     return redirect(target)

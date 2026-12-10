@@ -11,8 +11,9 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
 {%- endif %}
 {%- endmacro %}
 
-{# The fields of the full add/edit form on the Reading History tab. Any date
-   and time can be given, so missed updates can be filled in later. #}
+{# The fields of the full add/edit form (the Reading History tab, the
+   Journal). Any date and time can be given, so missed updates can be filled
+   in later. `book` is None when it's chosen on the form (the Journal). #}
 {% macro progress_fields(book, unit, logged_at, value=none, note=none) %}
 <div class="form-grid">
     <label>
@@ -30,7 +31,7 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
             </select>
         </span>
     </label>
-    {% if not book.page_count %}
+    {% if book and not book.page_count %}
     <label>
         Pages in the book
         <input type="number" name="page_count" min="1" step="1" inputmode="numeric">
@@ -64,6 +65,32 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
 {%- endif -%}
 {%- endmacro %}
 
+{# Edit and delete buttons for a progress update. `back` names where to go
+   afterwards, as hidden fields / query parameters: {'tab': 'reads'} for the
+   book page's Reading History, {'journal': 'YYYY-MM'} for the Journal. #}
+{% macro progress_entry_actions(p, back) %}
+<div class="read-row-actions">
+    <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Edit</button>
+    <button type="button" class="btn-compact outline secondary"
+            hx-delete="{{ url_for('books.progress_delete', id=p.id, **back) }}"
+            hx-confirm="Delete this progress update?"
+            aria-label="Delete progress update">&times;</button>
+</div>
+{% endmacro %}
+
+{# A progress update's edit form, hidden until its Edit button opens it in
+   place of the update's row (toggleProgressEdit). #}
+{% macro progress_edit_form(p, back) %}
+<form method="post" action="{{ url_for('books.progress_update', id=p.id) }}" class="read-form" id="progress-edit-{{ p.id }}" hidden>
+    {% for name, value in back.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {{ progress_fields(p.book, p.unit, p.logged_at, p.value, p.note) }}
+    <div class="read-form-actions">
+        <button type="submit" class="btn-compact">Save</button>
+        <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Cancel</button>
+    </div>
+</form>
+{% endmacro %}
+
 {# A read's or a bundle's progress updates, newest first, each with Edit and
    delete when `editable`. #}
 {% macro progress_log(entries, editable, open=false) %}
@@ -77,26 +104,9 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
                 <span>{{ position(p) }}</span>
                 {% if p.bundle_id %}{{ bundle_place(p.bundle, p.position_page) }}{% endif %}
                 {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
-                {% if editable %}
-                <div class="read-row-actions">
-                    <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Edit</button>
-                    <button type="button" class="btn-compact outline secondary"
-                            hx-delete="{{ url_for('books.progress_delete', id=p.id, tab='reads') }}"
-                            hx-confirm="Delete this progress update?"
-                            aria-label="Delete progress update">&times;</button>
-                </div>
-                {% endif %}
+                {% if editable %}{{ progress_entry_actions(p, {'tab': 'reads'}) }}{% endif %}
             </div>
-            {% if editable %}
-            <form method="post" action="{{ url_for('books.progress_update', id=p.id) }}" class="read-form" id="progress-edit-{{ p.id }}" hidden>
-                <input type="hidden" name="tab" value="reads">
-                {{ progress_fields(p.book, p.unit, p.logged_at, p.value, p.note) }}
-                <div class="read-form-actions">
-                    <button type="submit" class="btn-compact">Save</button>
-                    <button type="button" class="btn-compact outline secondary" onclick="toggleProgressEdit({{ p.id }})">Cancel</button>
-                </div>
-            </form>
-            {% endif %}
+            {% if editable %}{{ progress_edit_form(p, {'tab': 'reads'}) }}{% endif %}
         </li>
         {% endfor %}
     </ul>
@@ -121,7 +131,7 @@ p. {{ entry.page }}{% if pages %} of {{ pages }} <span class="secondary">&middot
 <input type="hidden" name="value" value="{{ fields.value|num }}">
 <input type="hidden" name="unit" value="{{ fields.unit }}">
 <input type="hidden" name="logged_at" value="{{ fields.logged_at.strftime('%Y-%m-%dT%H:%M') }}">
-{% for name in ('note', 'page_count', 'source', 'read_id', 'tab') %}
+{% for name in ('note', 'page_count', 'source', 'read_id', 'tab', 'journal', 'book_id') %}
 {% if form.get(name) %}<input type="hidden" name="{{ name }}" value="{{ form.get(name) }}">{% endif %}
 {% endfor %}
 {% endmacro %}

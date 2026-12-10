@@ -34,6 +34,7 @@
 {% elif ep in ['book_list','book_detail','book_new','book_edit','book_import','book_bundle_child_search','search_description','book_rate','book_delete','read_add','read_update','read_delete','read_complete','read_abandon','book_mark_owned','book_toggle_want','progress_add','progress_update','progress_delete','bundle_start_pages'] %}{% set active_nav = 'books' %}
 {% elif ep in ['search'] %}{% set active_nav = 'search' %}
 {% elif ep in ['queue_list','queue_add','queue_remove','queue_reorder'] %}{% set active_nav = 'queue' %}
+{% elif ep in ['journal','journal_progress_add'] %}{% set active_nav = 'journal' %}
 {% elif ep in ['author_list','author_detail','author_new','author_edit','author_quick_add','author_delete'] %}{% set active_nav = 'authors' %}
 {% elif ep in ['series_list','series_detail','series_new','series_edit','series_delete','series_update_count','series_quick_add','series_check_name'] %}{% set active_nav = 'series' %}
 {% elif ep in ['recommendations'] %}{% set active_nav = 'recommendations' %}
@@ -48,6 +49,7 @@
 {% elif nav == 'books' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
 {% elif nav == 'search' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
 {% elif nav == 'queue' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+{% elif nav == 'journal' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg>
 {% elif nav == 'authors' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
 {% elif nav == 'series' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
 {% elif nav == 'recommendations' %}<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -104,6 +106,12 @@
                 <a href="{{ url_for('queue.queue_list') }}" class="sidebar-link{% if active_nav == 'queue' %} active{% endif %}" title="To Be Read">
                     <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>
                     <span class="sidebar-label">To Be Read</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('journal.journal') }}" class="sidebar-link{% if active_nav == 'journal' %} active{% endif %}" title="Journal">
+                    <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg></span>
+                    <span class="sidebar-label">Journal</span>
                 </a>
             </li>
         </ul>
@@ -411,6 +419,25 @@ if (localStorage.getItem('sidebar-collapsed') === 'true') {
     });
 
 })();
+</script>
+<script>
+// Show or hide an inline form (adding a read or a progress update, start
+// pages), focusing its first field when it opens.
+function toggleForm(id) {
+    var form = document.getElementById(id);
+    form.hidden = !form.hidden;
+    if (!form.hidden) form.querySelector('select, input:not([type=hidden])').focus();
+}
+
+// Swap a progress update's row for its edit form, and back (the book page's
+// logs and the Journal).
+function toggleProgressEdit(id) {
+    var form = document.getElementById('progress-edit-' + id);
+    var row = document.querySelector('#progress-' + id + ' .progress-entry');
+    var opening = form.hidden;
+    form.hidden = !opening;
+    row.hidden = opening;
+}
 </script>
 <script>
 // Import a book from its Goodreads or Amazon page link. A POST, not a link to

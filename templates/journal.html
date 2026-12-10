@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "books/_progress.html" import position, bundle_place, progress_fields, progress_entry_actions, progress_edit_form %}
+
+{% block title %}Journal - Book Database{% endblock %}
+
+{% block page_heading %}Journal{% endblock %}
+
+{# A position as entered, without the converted figure: "34%", "p. 120" #}
+{% macro short_position(entry) -%}
+{%- if entry.unit == 'percent' %}{{ entry.value|num }}%{% else %}p. {{ entry.page }}{% endif -%}
+{%- endmacro %}
+
+{# A read started, finished or abandoned, in Reading History's colours #}
+{% macro event_label(event) -%}
+<span class="read-status status-{{ 'reading' if event.kind == 'started' else 'completed' if event.kind == 'finished' else 'abandoned' }}">{{ event.kind|capitalize }}</span>
+{%- endmacro %}
+
+{% block content %}
+{% set key = month.strftime('%Y-%m') %}
+{# reading-history: the compact form sizes of the book page's Reading History #}
+<div class="reading-history journal">
+<div class="journal-nav">
+    <div class="journal-months">
+        {% if earlier %}<a href="{{ url_for('journal.journal', month=earlier.strftime('%Y-%m')) }}">&larr; {{ earlier.strftime('%b %Y') }}</a>{% endif %}
+        <h2 class="journal-month">{{ month.strftime('%B %Y') }}</h2>
+        {% if later %}<a href="{{ url_for('journal.journal', month=later.strftime('%Y-%m')) }}">{{ later.strftime('%b %Y') }} &rarr;</a>{% endif %}
+    </div>
+    {% if choices %}
+    <button type="button" class="btn-compact outline" onclick="toggleForm('journal-add-form')">+ Log Progress</button>
+    {% endif %}
+</div>
+
+{% if choices %}
+{# A missed update, for a book being read or the bundle it's in #}
+<form method="post" action="{{ url_for('journal.journal_progress_add') }}" class="read-form journal-add-form" id="journal-add-form" hidden>
+    <input type="hidden" name="journal" value="{{ key }}">
+    <div class="form-grid">
+        <label>
+            Book
+            <select name="book_id" required>
+                {% for book in choices %}
+                <option value="{{ book.id }}">{{ book.title }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    {{ progress_fields(none, 'percent', now) }}
+    <div class="read-form-actions">
+        <button type="submit" class="btn-compact">Log Progress</button>
+        <button type="button" class="btn-compact outline secondary" onclick="toggleForm('journal-add-form')">Cancel</button>
+    </div>
+</form>
+{% endif %}
+
+{% for day in days %}
+<section class="journal-day">
+    <h3 class="journal-day-title">
+        {{ day.date.strftime('%A %-d %B') }}
+        {% if day.pages %}<span class="secondary">&middot; {{ day.pages }} {{ 'page' if day.pages == 1 else 'pages' }}{% if day.unmeasured %} and {{ day.unmeasured }} {{ 'update' if day.unmeasured == 1 else 'updates' }} without a page count{% endif %}</span>{% endif %}
+    </h3>
+    <ul class="journal-list">
+        {% for kind, item in day['items'] %}
+        {% if kind == 'update' %}
+        {% set p = item.entry %}
+        <li id="progress-{{ p.id }}">
+            <div class="progress-entry journal-entry">
+                <span class="progress-entry-when">{{ p.logged_at.strftime('%H:%M') }}</span>
+                <div class="journal-entry-body">
+                    <div class="journal-entry-title">
+                        <a href="{{ url_for('books.book_detail', id=p.book.id) }}" class="journal-book">{{ p.book.title }}</a>
+                        {% if not p.bundle_id %}{% for event in item.events %}{{ event_label(event) }}{% endfor %}{% endif %}
+                    </div>
+                    {% if p.bundle_id and item.events %}
+                    {# A bundle's update names the books in it that it finished or started #}
+                    <div class="journal-entry-detail">
+                        {% for event in item.events %}
+                        <span>{{ event_label(event) }} <a href="{{ url_for('books.book_detail', id=event.read.book.id) }}">{{ event.read.book.title }}</a></span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <div class="journal-entry-detail">
+                        <span>{% if item.before %}{{ short_position(item.before) }} &rarr; {% elif item.from_start %}Start &rarr; {% endif %}{{ position(p) }}</span>
+                        {% if item.pages is not none %}
+                        <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ -item.pages }}{% else %}+{{ item.pages }}{% endif %} {{ 'page' if item.pages|abs == 1 else 'pages' }}</span>
+                        {% elif item.percent is not none %}
+                        <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ (-item.percent)|round(1)|num }}%{% else %}+{{ item.percent|round(1)|num }}%{% endif %}</span>
+                        {% endif %}
+                        {% if p.bundle_id %}{{ bundle_place(p.bundle, p.position_page) }}{% endif %}
+                        {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
+                    </div>
+                </div>
+                {{ progress_entry_actions(p, {'journal': key}) }}
+            </div>
+            {{ progress_edit_form(p, {'journal': key}) }}
+        </li>
+        {% else %}
+        {% set book = item.read.book %}
+        <li class="journal-read">
+            <div class="journal-entry">
+                <span class="progress-entry-when">{{ item.when.strftime('%H:%M') if item.when else '' }}</span>
+                <div class="journal-entry-body">
+                    <div class="journal-entry-title">
+                        <a href="{{ url_for('books.book_detail', id=book.id) }}" class="journal-book">{{ book.title }}</a>
+                        {{ event_label(item) }}
+                    </div>
+                    {% if book.parent %}<div class="journal-entry-detail secondary">in {{ book.parent.title }}</div>{% endif %}
+                </div>
+            </div>
+        </li>
+        {% endif %}
+        {% endfor %}
+    </ul>
+</section>
+{% else %}
+<p class="secondary">Nothing was logged, started or finished in {{ month.strftime('%B %Y') }}.</p>
+{% endfor %}
+</div>
+{% endblock %}

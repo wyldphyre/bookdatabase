@@ -13,7 +13,7 @@ from series_monitor import start_series_monitor_scheduler
 from template_helpers import register_template_helpers
 from utils import host_allowed, request_host_name, start_thumbnail_backfill
 
-APP_VERSION = '1.25.0'
+APP_VERSION = '1.26.0'
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger('requests')
@@ -77,6 +77,7 @@ def create_app():
     from routes.system import system_bp
     from routes.price_watch import price_watch_bp
     from routes.api import api_bp
+    from routes.journal import journal_bp
     app.register_blueprint(books_bp)
     app.register_blueprint(authors_bp)
     app.register_blueprint(series_bp)
@@ -85,6 +86,7 @@ def create_app():
     app.register_blueprint(system_bp)
     app.register_blueprint(price_watch_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(journal_bp)
 
     register_template_helpers(app, APP_VERSION)
 

@@ -669,12 +669,6 @@ document.addEventListener('click', function(e) {
 {% endif %}
 
 <script>
-function toggleForm(id) {
-    var form = document.getElementById(id);
-    form.hidden = !form.hidden;
-    if (!form.hidden) form.querySelector('select, input:not([type=hidden])').focus();
-}
-
 // Fill the start pages form from an Omnibus TOC Extractor file:
 // {"omnibus_title", "total_pages", "child_books": [{"title", "start_page"}]}.
 // Books are matched in order and nothing is saved until the form is, so each
@@ -715,13 +709,6 @@ function fillStartPages(input) {
     });
 }
 
-function toggleProgressEdit(id) {
-    var form = document.getElementById('progress-edit-' + id);
-    var row = document.querySelector('#progress-' + id + ' .progress-entry');
-    var opening = form.hidden;
-    form.hidden = !opening;
-    row.hidden = opening;
-}
 
 function toggleReadEdit(id) {
     var form = document.getElementById('read-edit-' + id);

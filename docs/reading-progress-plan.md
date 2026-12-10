@@ -148,43 +148,59 @@ How it was built, where that isn't obvious from the list:
 Later, maybe: drop an epub on the bundle form and extract the start pages in
 the app, folding `omnibus_toc_extractor` in.
 
-## Phase 3: journal
+## Phase 3: journal (done in v1.26.0)
 
 A Journal page: your reading activity in date order, newest first, across
 every book. Where the book page's Reading History shows one book's log, this
 shows what you read and when, so a missed or wrong update is easy to spot.
 
-- [ ] Journal page (`/journal`), in the sidebar after To Be Read
-- [ ] Grouped by day, newest first. Each day lists, in time order:
+- [x] Journal page (`/journal`), in the sidebar after To Be Read
+- [x] Grouped by day, newest first, and newest first within a day too. Each
+      day lists:
       - progress updates on books and bundles: the book, where you got to
         and how far that is from the update before it in the same log
         ("34% → 62%, +116 pages"), and the note if there is one. For a
         bundle, which book in it that put you in ("in Fortress Assault, 30%")
       - reads started, finished and abandoned, from the reads' dates (no
         time of day: a read's dates have none)
-- [ ] A day's total pages read, where the page counts allow it
-- [ ] The first update of a read counts from 0 only if the read started that
+- [x] A day's total pages read, where the page counts allow it
+- [x] The first update of a read counts from 0 only if the read started that
       day; otherwise there's nothing to measure it from, and no amount is
       shown (tracking started partway through the book)
-- [ ] An update further back than the one before it shows as going back,
+- [x] An update further back than the one before it shows as going back,
       and isn't taken off the day's total
-- [ ] A month at a time, with earlier/later links, so the page stays quick
+- [x] A month at a time, with earlier/later links, so the page stays quick
       however long the history gets. Reads from before the log existed
       still appear, as started and finished
-- [ ] Each entry links to its book; updates have Edit and delete, as on the
+- [x] Each entry links to its book; updates have Edit and delete, as on the
       book page, with changes coming back to the Journal
-- [ ] Add a missed update from the Journal: choose the book (one being read,
+- [x] Add a missed update from the Journal: choose the book (one being read,
       or a bundle), then the same form as the book page's + Log Progress
-- [ ] Tests; changelog entry
+- [x] Tests; changelog entry
 
-To decide when building:
-- The name: Journal, Reading Log or Activity
-- Whether a quiet day (nothing logged) shows at all; a streak or calendar
-  (Phase 5) would want them, a list probably doesn't
-- Whether to filter by book or format, or leave that to the book page
-- `ReadingProgress.logged_at` isn't indexed. Every value differs, so an index
-  would suit a month's range query, but check the plan SQLite picks with the
-  real data first
+Decided when building:
+- Called the Journal. `routes/journal.py`, `templates/journal.html`.
+- Quiet days aren't shown. A calendar or streak view (Phase 5) can add them.
+- No filters: one book's history is its page's Reading History tab.
+- The page opens on this month, which may be empty; the earlier link goes to
+  the last month with anything in it.
+- A read started or finished on a day with an update for it goes on that
+  update, as a label after the title, rather than a row of its own: the
+  read's first update of the day it started, its last of the day it
+  finished. For a book in a bundle it's the bundle's update that finished
+  it, or the day's first in its pages, with the label naming the book.
+  Otherwise it has its own row, and a start counts as the start of its day
+  and a finish with no time of day as the end of it (Read dates are often
+  midnight), so with the newest first a start sits at the bottom of its day
+  and a finish at the top. One with a time of day (a finish from the
+  bundle questions, say) shows it and sorts by it.
+- Labels go after titles, so titles line up down the day.
+- Edits, deletes and updates added from the Journal come back to it through
+  a `journal=YYYY-MM` field, which `_progress_back` in routes/books.py
+  checks before redirecting.
+- `ReadingProgress.logged_at` is still not indexed: the local database has no
+  progress yet, so there was no real data to check a plan against. Revisit
+  once there's a few months of updates, if the Journal gets slow.
 
 ## Phase 4: audio
 

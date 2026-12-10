@@ -13,7 +13,11 @@
         {{ bundle_questions(bundle, questions, fields, form) }}
         <div class="read-form-actions">
             <button type="submit" class="btn-compact">Save</button>
+            {% if form.get('journal') %}
+            <a href="{{ url_for('journal.journal', month=form.get('journal')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
+            {% else %}
             <a href="{{ url_for('books.book_detail', id=bundle.id, tab=form.get('tab')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
+            {% endif %}
         </div>
     </form>
 </article>
