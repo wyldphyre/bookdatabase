@@ -9,9 +9,10 @@ import re
 from datetime import date, datetime, time
 
 from flask import Blueprint, render_template, request
-from sqlalchemy.orm import joinedload, subqueryload
+from sqlalchemy.orm import joinedload
 
 from models import db, Book, Read, ReadingProgress
+from reading_log import add_update, empty_totals, updates_in
 from utils import format_duration
 
 journal_bp = Blueprint('journal', __name__)
@@ -32,37 +33,6 @@ def _next_month(start):
     return datetime(start.year + start.month // 12, start.month % 12 + 1, 1)
 
 
-class Update:
-    """A progress update and how far it moved on from the one before it in
-    the same log. The first update of a read counts from the start of the
-    book only if the read started that day; otherwise tracking began partway
-    through and there's nothing to measure from (`before` is None)."""
-
-    def __init__(self, entry, before, from_start):
-        self.entry = entry
-        self.before = before
-        self.from_start = from_start
-        self.events = []  # reads this update started or finished (see _attach)
-        self.pages = self.minutes = self.percent = None
-        if before is None and not from_start:
-            return
-        position, previous = entry.position_page, (before.position_page if before else 0)
-        listened, listened_before = entry.minutes, (before.minutes if before else 0)
-        if position is not None and previous is not None:
-            self.pages = round(position - previous)
-        elif listened is not None and listened_before is not None:
-            self.minutes = round(listened - listened_before)
-        else:
-            fraction, previous_fraction = entry.fraction, (before.fraction if before else 0)
-            if fraction is not None and previous_fraction is not None:
-                self.percent = (fraction - previous_fraction) * 100
-
-    @property
-    def going_back(self):
-        amount = next((a for a in (self.pages, self.minutes, self.percent) if a is not None), None)
-        return amount is not None and amount < 0
-
-
 class ReadEvent:
     """A read started, finished or abandoned. A read's dates usually have no
     time of day (midnight), so a start counts as the day's earliest moment
@@ -75,35 +45,6 @@ class ReadEvent:
         self.when = None if midnight else when  # shown only if it has a time of day
         self.sort_at = (datetime.combine(when.date(), time.max) if midnight and kind != 'started' else when)
         self.day = when.date()
-
-
-def _updates_in(start, end):
-    """The month's progress updates, each with the one before it in its log
-    (which may be from an earlier month)."""
-    touched = (db.session.query(ReadingProgress.read_id, ReadingProgress.bundle_id)
-               .filter(ReadingProgress.logged_at >= start, ReadingProgress.logged_at < end)
-               .distinct().all())
-    read_ids = {r for r, _ in touched if r is not None}
-    bundle_ids = {b for _, b in touched if b is not None}
-    if not touched:
-        return []
-    logs = (ReadingProgress.query
-            .options(joinedload(ReadingProgress.read).joinedload(Read.book),
-                     joinedload(ReadingProgress.bundle).subqueryload(Book.bundle_children))
-            .filter(ReadingProgress.read_id.in_(read_ids) | ReadingProgress.bundle_id.in_(bundle_ids))
-            .order_by(ReadingProgress.logged_at, ReadingProgress.id)
-            .all())
-    updates, last = [], {}
-    for entry in logs:
-        log = ('read', entry.read_id) if entry.read_id is not None else ('bundle', entry.bundle_id)
-        before = last.get(log)
-        last[log] = entry
-        if not start <= entry.logged_at < end:
-            continue
-        from_start = (before is None and entry.read is not None and entry.read.start_date is not None
-                      and entry.read.start_date.date() == entry.logged_at.date())
-        updates.append(Update(entry, before, from_start))
-    return updates
 
 
 def _read_events_in(start, end):
@@ -198,7 +139,7 @@ def journal():
     end = _next_month(start)
     this_month = month_start(None)
 
-    updates = _updates_in(start, end)
+    updates = updates_in(start, end)
     items = [('update', u.entry.logged_at, u.entry.logged_at.date(), u) for u in updates]
     for event in _read_events_in(start, end):
         update = _attach(event, updates)
@@ -210,15 +151,10 @@ def journal():
 
     days = {}
     for kind, _, day, item in items:
-        days.setdefault(day, {'date': day, 'items': [], 'pages': 0, 'minutes': 0, 'unmeasured': 0})
+        days.setdefault(day, {'date': day, 'items': [], **empty_totals()})
         days[day]['items'].append((kind, item))
         if kind == 'update':
-            if item.pages is not None:
-                days[day]['pages'] += max(item.pages, 0)
-            elif item.minutes is not None:
-                days[day]['minutes'] += max(item.minutes, 0)
-            elif item.percent is not None:
-                days[day]['unmeasured'] += 1
+            add_update(days[day], item)
 
     for day in days.values():
         day['totals'] = _day_totals(day)

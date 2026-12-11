@@ -44,6 +44,9 @@
     /* Chart colours with a meaning, read by StatsCharts.colour('<name>') */
     --app-chart-read: #a78bfa;
     --app-chart-monthly: #667eea;
+    /* From the progress log: each theme's own colours, by meaning */
+    --app-chart-pages: var(--app-chart-monthly);
+    --app-chart-listened: var(--app-chart-purchased);
     --app-chart-rating: var(--app-rating-color);
     --app-chart-wait: #f5a623;
     --app-chart-purchased: #4ecdc4;
@@ -2300,6 +2303,19 @@ button.ellipsis-btn:focus {
 
 .chart-container--wide {
     grid-column: 1 / -1;
+}
+
+/* Statistics, Reading: pages and time from the progress log */
+.logged-reading {
+    margin: 2.5rem 0 2rem;
+}
+
+.logged-reading > h2 {
+    margin-bottom: 0.25rem;
+}
+
+.logged-reading > .secondary {
+    margin-bottom: 1.25rem;
 }
 
 .chart-container--wide canvas {

@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.29.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Statistics, Reading: pages read per day over the last 30 days and per month, from the progress you log, with the pages, reading days and pages per reading day of the last 30",
+      "Time listened gets its own per-day and per-month charts, once you've logged progress through an audiobook",
+      "Books Read by Month shows the last twelve whole months. It went back 365 days, which added a thirteenth month and counted only part of it"
+    ]
+  },
+  {
     "version": "1.28.0",
     "date": "2026-12-11",
     "changes": [

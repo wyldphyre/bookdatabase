@@ -13,7 +13,7 @@ A personal book database web application for tracking books, authors, series, an
 - **Owned & Want to Read**: Keep books you don't own yet alongside your library, and flag any book as one you want to read
 - **Dashboard**: View currently reading books at a glance
 - **Recommendations**: Get suggestions for series continuations, recent additions, and random picks from your library
-- **Statistics**: Charts and summaries in tabs: an overview, then reading, your library, authors and spending
+- **Statistics**: Charts and summaries in tabs: an overview, then reading (including pages read and time listened per day and month, from the progress log), your library, authors and spending
 - **Search**: Find books, authors, and series quickly
 - **Price Watch**: Track Amazon Kindle book prices and get a [Pushover](https://pushover.net/) notification when the price drops
 - **Series Monitoring**: Opt a series in to weekly checks and get notified when a new book is released
@@ -75,6 +75,7 @@ book-database/
 ├── release_reminders.py # Hourly check for pre-orders and awaited books coming out, with a notification on the day
 ├── background_scan.py  # The System page scans (series counts, author info): thread, progress, pause/stop
 ├── stats.py            # Figures for the statistics page tabs and the dashboard's year tab
+├── reading_log.py      # How far each progress update moved on, and what was read each day (Journal, statistics)
 ├── utils.py            # Shared helpers (URL cleaning, validation, parsing, which hosts and addresses are allowed)
 ├── template_helpers.py # Template filters and globals
 ├── logging_config.py   # Logging setup: stderr plus a rotating file in instance/logs

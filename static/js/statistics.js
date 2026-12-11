@@ -25,7 +25,8 @@
     // A bar chart. datasets: [{label, data, colour}], lined up with labels.
     // opts.money / opts.percent format the axis and tooltips; opts.stacked
     // stacks the datasets; opts.legend forces a legend even for one dataset
-    // (when its name matters); opts.tooltip(index, dataset) overrides the tooltip.
+    // (when its name matters); opts.tooltip(index, dataset) overrides the tooltip;
+    // opts.suffix follows the axis numbers ('h' for hours).
     function bar(id, labels, datasets, opts = {}) {
         const canvas = document.getElementById(id);
         if (!canvas) return null;
@@ -66,6 +67,7 @@
                         max: opts.percent ? 100 : undefined,
                         ticks: opts.money ? { callback: value => '$' + value }
                              : opts.percent ? { callback: value => value + '%' }
+                             : opts.suffix ? { precision: 0, callback: value => value + opts.suffix }
                              : { precision: 0 }
                     }
                 }

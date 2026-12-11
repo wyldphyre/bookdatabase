@@ -359,11 +359,31 @@ not new bundle logic.
 
 ## Phase 6: extras (pick from as wanted)
 
+Only the statistics one is wanted for now (decided 2026-12-11); the rest
+stay here for later.
+
 - [ ] Pace and estimated days left, from recent entries
 - [ ] Chart of position over time on the book page
 - [ ] Calendar of reading days / streaks (could be a view of the Journal)
-- [ ] Pages read per day/month in the statistics, from the log
+- [x] Pages read per day/month in the statistics, from the log (v1.29.0)
 - [ ] Progress endpoint in `routes/api.py` for an iOS Shortcut
+
+### Pages per day and month: decided when building
+
+- On the Reading tab, after its charts: "From the Progress Log", with the
+  last 30 days' pages, reading days and pages per reading day, a chart of
+  pages per day (30 days) and per month (twelve, or from the month logging
+  began).
+- An update's amount is the Journal's: how far it moved on from the one
+  before it in its log, counted on the day it was logged; going back takes
+  nothing off; a read's first update counts from page 0 only if the read
+  started that day. The Journal and the statistics share this
+  (`reading_log.py`, moved out of routes/journal.py).
+- Time listened has its own charts, shown only once there's some, rather
+  than sharing an axis with pages. Updates in percent through a book with
+  no page count are counted as unmeasured and mentioned under the heading.
+- A reading day is a day with an update; pages per reading day averages
+  over the days with pages, so a day spent listening doesn't lower it.
 
 ### The chart: revisit once there's real data
 
