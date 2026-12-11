@@ -4,6 +4,7 @@ each tab of the statistics page.
 Kept out of the route modules so the same numbers can be reused elsewhere.
 """
 from datetime import date, datetime, timedelta
+from statistics import median
 
 from sqlalchemy import func
 from sqlalchemy.orm import aliased
@@ -93,7 +94,11 @@ def year_reading_stats(year, days_elapsed=None, include_books=False):
              .filter(Read.start_date.isnot(None))
              .with_entities(Read.start_date, Read.finish_date)
              .all())
-    avg_days = (sum((f - s).days for s, f in spans) / len(spans)) if spans else None
+    # The median as well: a book put down and finished years later drags the
+    # average up, but not the median
+    days = [(f - s).days for s, f in spans]
+    avg_days = sum(days) / len(days) if days else None
+    median_days = median(days) if days else None
 
     # Pace is measured over the part of the window that has actually happened —
     # dividing this year's reads by a full twelve months would understate it.
@@ -113,8 +118,7 @@ def year_reading_stats(year, days_elapsed=None, include_books=False):
         purchased, Book.cost.isnot(None), Book.cost > 0).all())
     if costs:
         avg_cost = sum(costs) / len(costs)
-        mid = len(costs) // 2
-        median_cost = costs[mid] if len(costs) % 2 else (costs[mid - 1] + costs[mid]) / 2
+        median_cost = median(costs)
     else:
         avg_cost = median_cost = None
 
@@ -127,6 +131,7 @@ def year_reading_stats(year, days_elapsed=None, include_books=False):
         'authors_read': authors_read,
         'pages_read': int(pages_read),
         'avg_days': avg_days,
+        'median_days': median_days,
         'per_month': per_month,
         'gender_breakdown': gender_breakdown,
         'books_purchased': books_purchased,
@@ -237,11 +242,7 @@ def purchase_to_read_stats(books, today=None):
                      if limit is None or months < limit)
         gap_buckets[label] += 1
 
-    median_months = None
-    if gaps:
-        ordered = sorted(gaps)
-        mid = len(ordered) // 2
-        median_months = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+    median_months = median(gaps) if gaps else None
 
     return {
         'same_year': dict(sorted(same_year.items())),
@@ -405,8 +406,9 @@ def reading_stats(now=None):
     with_dates = (db.session.query(Read.start_date, Read.finish_date)
                   .filter(Read.status == 'Completed',
                           Read.start_date.isnot(None), Read.finish_date.isnot(None)).all())
-    avg_days = (sum((finish - start).days for start, finish in with_dates) / len(with_dates)
-                if with_dates else 0)
+    days = [(finish - start).days for start, finish in with_dates]
+    avg_days = sum(days) / len(days) if days else 0
+    median_days = median(days) if days else None  # a few reads over years can't move it
 
     # Books read per month over the last twelve whole months (this one so
     # far), empty months included
@@ -435,6 +437,7 @@ def reading_stats(now=None):
         'total_reads': completed,
         'pages_read': _pages_read(),
         'avg_days': round(avg_days, 1),
+        'median_days': median_days,
         'most_common_rating': most_common_rating,
         # Of the reads that have ended; ones still in progress count for neither
         'finished_percent': round(100 * completed / (completed + abandoned)) if completed + abandoned else None,
@@ -600,9 +603,8 @@ def spending_stats():
 
     costs = sorted(c for (c,) in db.session.query(Book.cost).filter(Book.cost > 0))
     if costs:
-        mid = len(costs) // 2
         avg_book_cost = sum(costs) / len(costs)
-        median_book_cost = costs[mid] if len(costs) % 2 else (costs[mid - 1] + costs[mid]) / 2
+        median_book_cost = median(costs)
     else:
         avg_book_cost = median_book_cost = None
 

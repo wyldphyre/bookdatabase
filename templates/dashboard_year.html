@@ -63,6 +63,11 @@
         <div class="stat-label">Avg Days to Finish</div>
         {{ delta(current.avg_days, previous.avg_days, 'one') }}
     </div>
+    <div class="stat">
+        <div class="stat-value">{% if current.median_days is not none %}{{ '%g'|format(current.median_days) }}{% else %}&mdash;{% endif %}</div>
+        <div class="stat-label">Median Days to Finish</div>
+        {{ delta(current.median_days, previous.median_days, 'one') }}
+    </div>
 </div>
 
 {% if current.gender_breakdown %}

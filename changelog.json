@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.29.1",
+    "date": "2026-12-12",
+    "changes": [
+      "Median Days to Finish beside the average, on the Statistics page's Reading tab and the dashboard's year tab (with the change from last year). A few books put down and finished years later push the average up, but not the median"
+    ]
+  },
+  {
     "version": "1.29.0",
     "date": "2026-12-11",
     "changes": [

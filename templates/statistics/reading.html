@@ -3,6 +3,7 @@
     {{ stat(total_reads, 'Books Read') }}
     {{ stat("{:,}".format(pages_read), 'Pages Read') }}
     {{ stat(avg_days, 'Avg Days to Finish') }}
+    {% if median_days is not none %}{{ stat('%g'|format(median_days), 'Median Days to Finish') }}{% endif %}
     {% if finished_percent is not none %}{{ stat(finished_percent ~ '%', 'Reads Finished') }}{% endif %}
     {{ stat(abandoned, 'Abandoned') }}
     {% if most_common_rating %}{{ stat(most_common_rating, 'Most Common Rating') }}{% endif %}
