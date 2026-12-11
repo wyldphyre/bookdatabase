@@ -364,3 +364,28 @@ not new bundle logic.
 - [ ] Calendar of reading days / streaks (could be a view of the Journal)
 - [ ] Pages read per day/month in the statistics, from the log
 - [ ] Progress endpoint in `routes/api.py` for an iOS Shortcut
+
+### The chart: revisit once there's real data
+
+Mocked up on 2026-12-11 with sample updates, as the database then had one
+update per book (logging started 6 Dec). Revisit after a few weeks of
+logging, when the real lines can be judged.
+
+- Expected logging: about one update a day while reading a book, two or
+  three on a weekend day with more reading. That's enough points for a line
+  to tell a story.
+- Mocked up, and worth keeping:
+  - One read: pages (or time) against date, at the top of the Reading
+    History tab, above the update list. The pace estimate can be drawn as
+    a faint dashed line from the latest update to the end, labelled with
+    the date ("≈ 16 Dec at your pace"), so the two extras fit together.
+  - A bundle: a shaded band per book from its start pages or times. The
+    catch: in a long omnibus the line sits low for weeks. Zooming in to
+    the current book would lose the whole-bundle view.
+  - Comparing reads of the same book (re-reads do happen): percentage
+    against days since each read started, the current read in the accent
+    colour and earlier ones muted grey, each named at its end. Only shown
+    when there are two or more reads with several updates each.
+- No chart for a read with fewer than about three updates.
+- Lines join updates directly. A shallow stretch is a gap between updates
+  rather than slow reading, which the chart can't tell apart.
