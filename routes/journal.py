@@ -128,19 +128,20 @@ def _attach(event, updates):
     A book's own read: its first update of the day it started, its last of
     the day it finished. A book in a bundle, whose progress is the bundle's:
     the bundle update that finished it (logged at the finish's moment, or
-    the day's last one past its start), or the day's first in its pages."""
+    the day's last one past its start), or the day's first in its part of
+    the bundle."""
     book = event.read.book
     if book.parent_id is not None:
         place = book.bundle_range
         same_day = [u for u in updates if u.entry.bundle_id == book.parent_id and u.entry.logged_at.date() == event.day]
         if event.kind == 'started':
-            return next((u for u in same_day if place and u.entry.position_page is not None
-                         and place.contains(u.entry.position_page)), None)
+            return next((u for u in same_day if place and u.entry.bundle_position is not None
+                         and place.contains(u.entry.bundle_position)), None)
         exact = [u for u in same_day if u.entry.logged_at == event.read.finish_date]
         if exact:
             return exact[-1]
-        past = [u for u in same_day if place and u.entry.position_page is not None
-                and u.entry.position_page >= place.first]
+        past = [u for u in same_day if place and u.entry.bundle_position is not None
+                and u.entry.bundle_position >= place.first]
         return past[-1] if past else None
     same_day = [u for u in updates if u.entry.read_id == event.read.id and u.entry.logged_at.date() == event.day]
     if not same_day:

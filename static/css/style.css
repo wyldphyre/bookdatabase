@@ -3388,6 +3388,23 @@ ul.tag-search-results {
     padding: 0.3rem 0.5rem;
 }
 
+/* An audiobook bundle's: hours and minutes boxes in place of the page */
+.start-time-row {
+    grid-template-columns: 1fr 9rem;
+}
+
+.start-pages-form .duration-field input {
+    margin: 0;
+}
+
+.start-pages-form .form-grid .duration-field {
+    margin-top: 0.2rem;
+}
+
+#start-times-form > button {
+    margin-bottom: 0.75rem;
+}
+
 .start-page-from {
     grid-column: 1 / -1;
     color: var(--pico-muted-color);

@@ -234,7 +234,7 @@ Decided when building:
   Kobo). Books gain `audible_url` (schema v21). Kobo audiobook pages still
   give no length: there's no saved one to build it against yet.
 
-## Phase 5: audiobook bundles
+## Phase 5: audiobook bundles (done in v1.28.0)
 
 An audiobook bundle (Apocalypse Tamer: The Complete Series, 4 books, 78h
 39m) logged as time listened or time left, like a single audiobook, with
@@ -260,16 +260,16 @@ not new bundle logic.
 
 ### Tasks
 
-- [ ] `Book.bundle_start_minute` (schema v22): where a book starts in its
+- [x] `Book.bundle_start_minute` (schema v22): where a book starts in its
       audiobook bundle, in whole minutes. Cleared with `bundle_start_page`
       when the book leaves its bundle (the `parent_id` listener in models.py)
-- [ ] `Book.bundle_in_time`: a bundle with a length. `measured_in_time`
+- [x] `Book.bundle_in_time`: a bundle with a length. `measured_in_time`
       keeps excluding bundles; this is the bundle's own test
-- [ ] Units in one place, on Book: `bundle_total` (`audio_minutes` or
+- [x] Units in one place, on Book: `bundle_total` (`audio_minutes` or
       `page_count`) and each child's `bundle_start` (`bundle_start_minute + 1`
       or `bundle_start_page`). `bundle_ranges` uses those instead of
       reading the page fields directly
-- [ ] `ReadingProgress.bundle_position`: the entry's place in its bundle, in
+- [x] `ReadingProgress.bundle_position`: the entry's place in its bundle, in
       the bundle's units: minutes listened in a time bundle (time → value,
       time left → length − value, percent → share of the length), the page
       (`position_page`) otherwise. Switch the bundle callers from
@@ -284,30 +284,30 @@ not new bundle logic.
         listened), not pages
       - templates: `_bundle_progress.html`, `bundle_place` and the
         `bundle_bar` ticks in `_progress.html`, and the log's bundle place
-- [ ] Time units on a time bundle: `_progress_from_form` allows `time` and
+- [x] Time units on a time bundle: `_progress_from_form` allows `time` and
       `left` (and not `page`) when `bundle_in_time`; the unit picker in
       `progress_fields` and the quick boxes in `_bundle_progress.html` /
       `_read_progress.html` offer them as for a single audiobook. The
       bundle's first update defaults to `time`
-- [ ] `ReadingProgress.minutes` and `fraction` work for a time bundle's
+- [x] `ReadingProgress.minutes` and `fraction` work for a time bundle's
       entries (today they need `measured_in_time`, which a bundle never is),
       so a bundle update shows "3h 12m of 78h 39m · 4%"
-- [ ] Start times on the bundle's page: the Start Pages form becomes Start
+- [x] Start times on the bundle's page: the Start Pages form becomes Start
       Times for a time bundle: the total length (hours and minutes) and an
       hours-and-minutes pair per book. Checked as start pages are: within
       the length, no two the same, the first book at 0:00 (or blank)
-- [ ] "Fill from the books' lengths": each book's start is the sum of the
+- [x] "Fill from the books' lengths": each book's start is the sum of the
       lengths of the books before it, for books captured on their own
       (Audible gives each one's length). The bundle's own length usually
       runs a little over the sum (intros, credits), so it fills, shows the
       difference, and leaves the boxes to adjust. A button beside the
       form, as the extractor fill is for start pages
-- [ ] Book cards in the bundle show "0:00–19h 40m · 25%" instead of
+- [x] Book cards in the bundle show "0:00–19h 40m · 25%" instead of
       "pp. X–Y"; a child's header line ("≈ p. 120 of 400") shows its time
       in the book when it has its own length, nothing otherwise
-- [ ] The "no length" banner on a time bundle's page (its own length is
+- [x] The "no length" banner on a time bundle's page (its own length is
       what places the books); its books keep their own banners
-- [ ] Tests: ranges and fractions from start minutes, an update in time
+- [x] Tests: ranges and fractions from start minutes, an update in time
       and in time left splitting across books, the boundary questions in
       minutes, the Journal amount, the start-times form and the fill from
       lengths, the migration; changelog entry
@@ -325,7 +325,31 @@ not new bundle logic.
   bundle before this, as a percentage, stays valid: a percentage is a
   share of the length either way.
 
-### To check before building
+### Decided when building
+
+- Units live on the bundle: `Book.bundle_total`, `Book.bundle_start_of(child)`
+  and `Book.bundle_position_for(unit, value)`, which the form route uses
+  before an entry exists; `ReadingProgress.bundle_position` calls it.
+  A time bundle's entries have no `position_page`, so nothing that only
+  knows pages misreads its minutes.
+- A start at minute 0 is a start: the code tests for None, not truthiness.
+  A blank start leaves the book unplaced, as a blank start page does.
+- Start Times shows for a bundle in the Audiobook format, or one with a
+  length, and saves the length with the starts, so a bundle with no length
+  yet gets one there. Refused: a start at or past the end, two the same, a
+  time that isn't one, starts with no length.
+- The fill from lengths adds up the books' lengths in series order. A book
+  without one still gets its start, but the books after it are left
+  unfilled, each saying why; the difference from the
+  bundle's length is shown and the boxes are left to adjust (in the page's
+  script, nothing saved until Save).
+- Logging with no book in the bundle being read asks to start the one the
+  update is in, as for pages.
+- A child's header line in a time bundle is "≈ 3h of 20h 50m" when the book
+  has its own length, and nothing otherwise.
+- Backups needed no change: they copy every column.
+
+### Still to check
 
 - How a book captured from Audible on its own gives its series number
   ("Book 2" in the series `part`): needs a saved page of one of the

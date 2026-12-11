@@ -2,12 +2,16 @@
 books in it.
 
 Progress through a bundle is logged as a position in the bundle (37% of the
-omnibus, as an e-reader shows it). Where that puts you in each book comes
-from the books' start pages (Book.bundle_range), so nothing about the books
-is stored with the entry. What an update can change is which books are being
-read: moving past the end of one book, into the next, or right over one. None
-of that is assumed. An update that does any of it asks first, with a
-suggested answer for each question.
+omnibus, as an e-reader shows it, or 3h 12m into an audiobook bundle). Where
+that puts you in each book comes from the books' start pages or minutes
+(Book.bundle_range), so nothing about the books is stored with the entry.
+Positions here are in the bundle's units: pages, or for an audiobook bundle
+minutes listened (see Book.bundle_in_time).
+
+What an update can change is which books are being read: moving past the end
+of one book, into the next, or right over one. None of that is assumed. An
+update that does any of it asks first, with a suggested answer for each
+question.
 """
 from datetime import datetime
 
@@ -35,7 +39,8 @@ def previous_entry(bundle, logged_at):
 
 def questions(bundle, position, unit, logged_at):
     """What to ask about the bundle's books before logging an update that puts
-    you at page `position` of it (a page, or a percentage turned into pages).
+    you at `position` in it (Book.bundle_position_for: a page, or minutes
+    listened in an audiobook bundle).
 
     - A book being read whose end you've reached: finished it? Suggested yes.
     - A book you're now in but aren't reading: started it? Suggested yes,
@@ -53,7 +58,7 @@ def questions(bundle, position, unit, logged_at):
     if not ranges or position is None:
         return []
     before = previous_entry(bundle, logged_at)
-    before_position = before.position_page if before else None
+    before_position = before.bundle_position if before else None
     since = before.logged_at if before else None
 
     reading = [(place, place.child.active_read) for place in ranges]
@@ -76,7 +81,7 @@ def questions(bundle, position, unit, logged_at):
 
     if current is not None and current.child.active_read is None and not finished_lately(current.child):
         into = position - (current.first - 1)
-        near_start = unit == 'percent' and into <= bundle.page_count / 100
+        near_start = unit == 'percent' and into <= bundle.bundle_total / 100
         asked.append(Question('start', current.child, not near_start))
     return asked
 

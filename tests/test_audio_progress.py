@@ -112,7 +112,7 @@ class PositionTest(AudioTestCase):
         no_pages = self.add_book('No pages', page_count=None)
         page = self.client.get(f'/books/{no_pages.id}').get_data(as_text=True)
         self.assertNotIn('no page count', page)
-        self.assertNotIn('no length', page)
+        self.assertNotIn('This audiobook has no length', page)
         self.assertNotIn('Pages in the book', page)
         no_length = self.add_book('No length', page_count=None, audio_minutes=None)
         page = self.client.get(f'/books/{no_length.id}').get_data(as_text=True)
@@ -220,17 +220,16 @@ class LoggingTest(AudioTestCase):
         db.session.expire_all()
         self.assertEqual(db.session.get(ReadingProgress, entry.id).value, 240)
 
-    def test_not_on_a_bundle(self):
-        bundle = Book(title='Omnibus', format_id=self.audio.id, page_count=1000, audio_minutes=600,
-                      is_book_bundle=True, owned=True)
+    def test_a_bundle_needs_its_length_for_time(self):
+        # An audiobook bundle with a length is logged in time (test_audio_bundles.py)
+        bundle = Book(title='Omnibus', format_id=self.audio.id, page_count=1000, is_book_bundle=True, owned=True)
         db.session.add(bundle)
         db.session.commit()
         db.session.add(Book(title='Part 1', format_id=self.audio.id, parent_id=bundle.id, owned=True))
         db.session.commit()
-        self.assertFalse(bundle.measured_in_time)
+        self.assertFalse(bundle.bundle_in_time)
         self.client.post(f'/books/{bundle.id}/progress', data={'unit': 'time', 'hours': '1', 'minutes': '0'})
         self.assertEqual(ReadingProgress.query.count(), 0)
-
 
 class JournalTest(AudioTestCase):
     def test_listening_is_measured_in_time(self):

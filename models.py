@@ -204,6 +204,10 @@ class Book(db.Model):
     # share of the bundle, so this is what places it. Cleared when the book
     # leaves the bundle.
     bundle_start_page = db.Column(db.Integer)
+    # The same for a book in an audiobook bundle (Book.bundle_in_time): the
+    # minute of the bundle it starts at, 0 for the first. Its own column, as
+    # a minute read as a page would place the book wrongly.
+    bundle_start_minute = db.Column(db.Integer)
 
     authors = db.relationship('Author', secondary=book_authors, back_populates='books')
     tags = db.relationship('Tag', secondary=book_tags, back_populates='books')
@@ -315,16 +319,54 @@ class Book(db.Model):
                       key=lambda c: (c.series_number is None, c.series_number or 0, c.title.lower()))
 
     @property
+    def bundle_in_time(self):
+        """Whether this is an audiobook bundle: one with a length. Its books
+        are placed by the minute they start at, and its progress is in time.
+
+        It's placed with the page machinery, fed minutes: N minutes into the
+        bundle stands for N pages read, the length for the page count, and a
+        book starting at minute S for one starting on page S + 1. BundleRange
+        then needs nothing new."""
+        return bool(self.audio_minutes) and bool(self.bundle_children)
+
+    @property
+    def bundle_total(self):
+        """How long the bundle is in its own units: minutes or pages."""
+        return self.audio_minutes if self.bundle_in_time else self.page_count
+
+    def bundle_start_of(self, child):
+        """Where one of this bundle's books starts, in the bundle's units (a
+        start minute as its page, see bundle_in_time), or None if unplaced."""
+        if self.bundle_in_time:
+            return None if child.bundle_start_minute is None else child.bundle_start_minute + 1
+        return child.bundle_start_page or None
+
+    def bundle_position_for(self, unit, value, page_count=None):
+        """Where an update entered as `value` in `unit` puts you in this
+        bundle, in its units: minutes listened in an audiobook bundle, else
+        the page (a percentage of `page_count`, or the bundle's own)."""
+        if value is None:
+            return None
+        if self.bundle_in_time:
+            return {'time': value, 'left': self.audio_minutes - value,
+                    'percent': value / 100 * self.audio_minutes}.get(unit)
+        if unit == 'page':
+            return value
+        pages = page_count or self.page_count
+        return value / 100 * pages if unit == 'percent' and pages else None
+
+    @property
     def bundle_ranges(self):
-        """Where each book in this bundle sits in it, in page order. Only books
-        with a start page are placed; none are without the bundle's page count."""
-        if not self.page_count:
+        """Where each book in this bundle sits in it, in order. Only books with
+        a start are placed; none are without the bundle's page count (or, for
+        an audiobook bundle, its length)."""
+        total = self.bundle_total
+        if not total:
             return []
-        placed = sorted((c for c in self.bundle_children if c.bundle_start_page),
-                        key=lambda c: c.bundle_start_page)
-        return [BundleRange(child, child.bundle_start_page,
-                            placed[i + 1].bundle_start_page - 1 if i + 1 < len(placed) else self.page_count)
-                for i, child in enumerate(placed)]
+        starts = sorted(((self.bundle_start_of(c), c) for c in self.bundle_children
+                         if self.bundle_start_of(c) is not None), key=lambda pair: pair[0])
+        return [BundleRange(child, start, starts[i + 1][0] - 1 if i + 1 < len(starts) else total)
+                for i, (start, child) in enumerate(starts)]
 
     @property
     def latest_bundle_progress(self):
@@ -338,10 +380,10 @@ class Book(db.Model):
 
     @property
     def bundle_position(self):
-        """The page of this bundle its latest progress update puts you at, or
-        None."""
+        """Where in this bundle its latest progress update puts you (in its
+        units, see bundle_in_time), or None."""
         latest = self.latest_bundle_progress
-        return latest.position_page if latest else None
+        return latest.bundle_position if latest else None
 
     def bundle_range_at(self, page):
         """The place of the book in this bundle that being at `page` puts you
@@ -353,7 +395,7 @@ class Book(db.Model):
     @property
     def bundle_range(self):
         """This book's place in its bundle, or None if it hasn't one."""
-        if self.parent is None or not self.bundle_start_page:
+        if self.parent is None or self.parent.bundle_start_of(self) is None:
             return None
         return next((r for r in self.parent.bundle_ranges if r.child is self), None)
 
@@ -381,12 +423,18 @@ class Book(db.Model):
         return bool(self.audio_minutes) and not self.bundle_children
 
     @property
+    def in_time(self):
+        """Whether progress through this book is in time: an audiobook with a
+        length, or an audiobook bundle."""
+        return self.measured_in_time or self.bundle_in_time
+
+    @property
     def default_progress_unit(self):
         """How progress is first entered: time for an audiobook with a length
         (players show the time), pages for a printed book or comic with a
         page count (they show page numbers), percent otherwise (e-readers
         show a percentage)."""
-        if self.measured_in_time:
+        if self.in_time:
             return 'time'
         if self.page_count and self.format and self.format.name in PAGE_FORMATS:
             return 'page'
@@ -504,7 +552,7 @@ class ReadingProgress(db.Model):
         edition's, and listening isn't pages read)."""
         if self.unit == 'page':
             return self.value
-        if self.unit in TIME_UNITS or self.book.measured_in_time:
+        if self.unit in TIME_UNITS or self.book.in_time:
             return None
         pages = self.book.page_count
         return self.value / 100 * pages if pages else None
@@ -524,14 +572,22 @@ class ReadingProgress(db.Model):
 
     @property
     def minutes(self):
-        """How far into an audiobook this entry puts you, in minutes; None
-        unless the book is measured in time."""
+        """How far into an audiobook (or audiobook bundle) this entry puts
+        you, in minutes; None unless it's measured in time."""
         if self.unit == 'time':
             return self.value
         fraction = self.fraction
-        if fraction is None or not self.book.measured_in_time:
+        if fraction is None or not self.book.in_time:
             return None
         return fraction * self.book.audio_minutes
+
+    @property
+    def bundle_position(self):
+        """For a bundle's update, where it puts you in the bundle, in the
+        bundle's units (see Book.bundle_in_time); None otherwise."""
+        if self.bundle is None:
+            return None
+        return self.bundle.bundle_position_for(self.unit, self.value)
 
     @property
     def percent(self):
@@ -645,10 +701,11 @@ def _sync_book_asin(book, value, oldvalue, initiator):
 
 @event.listens_for(Book.parent_id, 'set', active_history=True)
 def _leave_bundle(book, value, oldvalue, initiator):
-    """A book's start page is a page of the bundle it was in; it means
-    nothing in another bundle or none."""
+    """A book's start page (or minute) is a place in the bundle it was in; it
+    means nothing in another bundle or none."""
     if oldvalue is not None and oldvalue is not NO_VALUE and oldvalue is not NEVER_SET and value != oldvalue:
         book.bundle_start_page = None
+        book.bundle_start_minute = None
 
 
 @event.listens_for(PriceWatch.amazon_url, 'set')

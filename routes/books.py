@@ -960,11 +960,11 @@ def _progress_from_form(form, book, read, entry=None):
     unit = form.get('unit') or default_unit
     if unit not in PROGRESS_UNITS:
         return None, None, ['Progress is entered as a percentage, a page number or a time']
-    if unit in TIME_UNITS and not book.measured_in_time:
+    if unit in TIME_UNITS and not book.in_time:
         if book.bundle_children:
-            return None, None, ["A bundle's progress is entered as a percentage or a page number"]
+            return None, None, ["Logging a bundle by time needs its length. Add it on the bundle's Edit page"]
         return None, None, ["Logging by time needs the audiobook's length. Add it on the book's Edit page"]
-    if unit == 'page' and book.measured_in_time:
+    if unit == 'page' and book.in_time:
         return None, None, ['An audiobook is logged by time or percentage']
 
     page_count = book.page_count
@@ -1137,12 +1137,11 @@ def _bundle_progress_add(bundle):
             flash(error, 'error')
         return redirect(back)
 
-    total = page_count or bundle.page_count
-    position = fields['value'] if fields['unit'] == 'page' else (fields['value'] / 100 * total if total else None)
+    position = bundle.bundle_position_for(fields['unit'], fields['value'], page_count)
     asked = bundle_progress.questions(bundle, position, fields['unit'], fields['logged_at'])
     if asked and request.form.get('confirmed') != '1':
         view = dict(bundle=bundle, questions=asked, form=request.form, fields=fields,
-                    position=position, total=total, card_read=card_read, source=request.form.get('source'))
+                    card_read=card_read, source=request.form.get('source'))
         if htmx:
             return render_template('books/_bundle_confirm.html', **view)
         return render_template('books/bundle_confirm.html', **view)
@@ -1228,6 +1227,56 @@ def progress_delete(id):
     if request.headers.get('HX-Request'):
         return '', 200, {'HX-Redirect': target}
     return redirect(target)
+
+
+@books_bp.route('/books/<int:id>/bundle-start-times', methods=['POST'], endpoint='bundle_start_times')
+def bundle_start_times(id):
+    """Save the time each book in an audiobook bundle starts at, and the
+    bundle's length they're measured against (see Book.bundle_in_time)."""
+    bundle = db.get_or_404(Book, id)
+    back = url_for('books.book_detail', id=id)
+    errors = []
+
+    def entered(prefix):
+        """(text was entered, minutes or None) for a pair of boxes."""
+        hours, mins = request.form.get(f'{prefix}_hours'), request.form.get(f'{prefix}_mins')
+        return bool((hours or '').strip() or (mins or '').strip()), parse_duration(hours, mins)
+
+    total = bundle.audio_minutes
+    typed, length = entered('length')
+    if typed:
+        if not length:
+            errors.append("The bundle's length is whole hours and minutes, more than 0")
+        else:
+            total = length
+
+    starts = {}
+    for child in bundle.bundle_children:
+        typed, start = entered(f'start_{child.id}')
+        if not typed:
+            starts[child] = None
+        elif start is None:
+            errors.append(f'The start of {child.title} is whole hours and minutes')
+        elif not total:
+            errors.append("Start times need the bundle's length")
+        elif start >= total:
+            errors.append(f'{child.title} starts after the end of the bundle ({format_duration(total)})')
+        else:
+            starts[child] = start
+    used = [start for start in starts.values() if start is not None]
+    if len(used) != len(set(used)):
+        errors.append('Two books start at the same time')
+    if errors:
+        for error in errors:
+            flash(error, 'error')
+        return redirect(back)
+
+    bundle.audio_minutes = total
+    for child, start in starts.items():
+        child.bundle_start_minute = start
+    db.session.commit()
+    flash('Start times saved', 'success')
+    return redirect(back)
 
 
 @books_bp.route('/books/<int:id>/bundle-start-pages', methods=['POST'], endpoint='bundle_start_pages')

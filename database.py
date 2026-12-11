@@ -7,7 +7,7 @@ from models import db, BookFormat, AuthorGender, NOT_SPECIFIED_FORMAT
 
 logger = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 21
+CURRENT_SCHEMA_VERSION = 22
 
 
 @event.listens_for(Engine, 'connect')
@@ -401,6 +401,13 @@ def run_migrations():
             cursor.execute("PRAGMA table_info(book)")
             if 'audible_url' not in [row[1] for row in cursor.fetchall()]:
                 cursor.execute("ALTER TABLE book ADD COLUMN audible_url VARCHAR(500)")
+            conn.commit()
+
+        if version < 22:
+            # Audiobook bundles: where each book starts, in minutes
+            cursor.execute("PRAGMA table_info(book)")
+            if 'bundle_start_minute' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN bundle_start_minute INTEGER")
             conn.commit()
 
         if version < CURRENT_SCHEMA_VERSION:

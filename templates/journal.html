@@ -87,7 +87,7 @@
                         {% elif item.percent is not none %}
                         <span class="journal-amount{% if item.going_back %} journal-amount--back{% endif %}">{% if item.going_back %}back {{ (-item.percent)|round(1)|num }}%{% else %}+{{ item.percent|round(1)|num }}%{% endif %}</span>
                         {% endif %}
-                        {% if p.bundle_id %}{{ bundle_place(p.bundle, p.position_page) }}{% endif %}
+                        {% if p.bundle_id %}{{ bundle_place(p.bundle, p.bundle_position) }}{% endif %}
                         {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
                     </div>
                 </div>

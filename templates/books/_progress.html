@@ -33,6 +33,24 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
 </span>
 {% endmacro %}
 
+{# The quick update's box: where you are now in `target` (the book, or the
+   bundle its progress is logged on), in `unit`. It shows the last position,
+   in the unit it asks for, as a hint of what's being replaced. #}
+{% macro quick_box(unit, target, latest) %}
+{% if unit in ('time', 'left') %}
+{% set done = latest.minutes if latest and latest.minutes is not none else 0 %}
+{{ duration_boxes(none, target.title, placeholder=(target.audio_minutes - done if unit == 'left' else done),
+                  left=unit == 'left') }}
+{% else %}
+{% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
+<input type="number" name="value" required min="0"
+       {% if unit == 'percent' %}max="100" step="any" inputmode="decimal"{% else %}{% if target.page_count %}max="{{ target.page_count }}"{% endif %} step="1" inputmode="numeric"{% endif %}
+       placeholder="{{ latest.value|num if latest else '0' }}"
+       aria-label="{{ 'Percentage' if unit == 'percent' else 'Page' }} you're at now in {{ target.title }}">
+{% if unit == 'percent' %}<span class="progress-unit">%</span>{% endif %}
+{% endif %}
+{% endmacro %}
+
 {# The fields of the full add/edit form (the Reading History tab, the
    Journal). Any date and time can be given, so missed updates can be filled
    in later. `book` is None when it's chosen on the form (the Journal). #}
@@ -53,10 +71,10 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
             {{ duration_boxes(value if timed else none, 'the book', disabled=not timed) }}
             <select name="unit" aria-label="Unit" onchange="progressUnitChanged(this)">
                 <option value="percent"{% if unit == 'percent' %} selected{% endif %}>%</option>
-                {% if not (book and book.measured_in_time) or unit == 'page' %}
+                {% if not (book and book.in_time) or unit == 'page' %}
                 <option value="page"{% if unit == 'page' %} selected{% endif %}>page</option>
                 {% endif %}
-                {% if not book or book.measured_in_time or timed %}
+                {% if not book or book.in_time or timed %}
                 <option value="time"{% if unit == 'time' %} selected{% endif %}>time</option>
                 <option value="left"{% if unit == 'left' %} selected{% endif %}>time left</option>
                 {% endif %}
@@ -84,16 +102,17 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
 <div class="bundle-bar" title="{{ percent|round|int }}% through {{ bundle.title }}">
     <div class="bundle-bar-fill" style="width: {{ percent }}%"></div>
     {% for place in bundle.bundle_ranges[1:] %}
-    <span class="bundle-bar-tick" style="left: {{ place.start_percent(bundle.page_count) }}%"></span>
+    <span class="bundle-bar-tick" style="left: {{ place.start_percent(bundle.bundle_total) }}%"></span>
     {% endfor %}
 </div>
 {% endmacro %}
 
-{# Which book of a bundle an update put you in, and how far through it. #}
-{% macro bundle_place(bundle, page) -%}
-{%- set place = bundle.bundle_range_at(page) -%}
+{# Which book of a bundle an update put you in, and how far through it.
+   `position` is in the bundle's units (ReadingProgress.bundle_position). #}
+{% macro bundle_place(bundle, position) -%}
+{%- set place = bundle.bundle_range_at(position) -%}
 {%- if place -%}
-<span class="secondary">in {{ place.child.title }} ({{ (place.fraction_at(page) * 100)|round|int }}%)</span>
+<span class="secondary">in {{ place.child.title }} ({{ (place.fraction_at(position) * 100)|round|int }}%)</span>
 {%- endif -%}
 {%- endmacro %}
 
@@ -134,7 +153,7 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
             <div class="progress-entry">
                 <span class="progress-entry-when">{{ p.logged_at.strftime('%a %-d %b %Y, %H:%M') }}</span>
                 <span>{{ position(p) }}</span>
-                {% if p.bundle_id %}{{ bundle_place(p.bundle, p.position_page) }}{% endif %}
+                {% if p.bundle_id %}{{ bundle_place(p.bundle, p.bundle_position) }}{% endif %}
                 {% if p.note %}<span class="progress-entry-note">{{ p.note }}</span>{% endif %}
                 {% if editable %}{{ progress_entry_actions(p, {'tab': 'reads'}) }}{% endif %}
             </div>
@@ -149,7 +168,10 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
    bundle_progress.questions), with the update carried in hidden fields so
    the form can be sent again with the answers. #}
 {% macro bundle_questions(bundle, questions, fields, form) %}
-<p class="bundle-question-intro">At {% if fields.unit == 'percent' %}{{ fields.value|num }}%{% else %}page {{ fields.value|num }}{% endif %} of {{ bundle.title }}:</p>
+<p class="bundle-question-intro">{% if fields.unit == 'percent' %}At {{ fields.value|num }}% of
+    {%- elif fields.unit == 'time' %}At {{ fields.value|duration }} into
+    {%- elif fields.unit == 'left' %}With {{ fields.value|duration }} left of
+    {%- else %}At page {{ fields.value|num }} of{% endif %} {{ bundle.title }}:</p>
 {% for q in questions %}
 <label class="bundle-question">
     <input type="checkbox" name="{{ q.key }}" value="1"{% if q.default %} checked{% endif %}>
@@ -160,7 +182,12 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
 </label>
 {% endfor %}
 <input type="hidden" name="confirmed" value="1">
+{% if fields.unit in ('time', 'left') %}
+<input type="hidden" name="hours" value="{{ (fields.value|int) // 60 }}">
+<input type="hidden" name="minutes" value="{{ (fields.value|int) % 60 }}">
+{% else %}
 <input type="hidden" name="value" value="{{ fields.value|num }}">
+{% endif %}
 <input type="hidden" name="unit" value="{{ fields.unit }}">
 <input type="hidden" name="logged_at" value="{{ fields.logged_at.strftime('%Y-%m-%dT%H:%M') }}">
 {% for name in ('note', 'page_count', 'source', 'read_id', 'tab', 'journal', 'book_id') %}

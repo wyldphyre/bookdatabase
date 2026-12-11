@@ -8,6 +8,19 @@
 
 {# A read's start or finish: a date, and a time of day if you want one.
    Midnight stands for no time, so it leaves the time box empty. #}
+{# Hours and minutes boxes named <prefix>_hours and <prefix>_mins, for a
+   time such as where a book starts in an audiobook bundle #}
+{% macro hm_boxes(prefix, minutes, label) %}
+<span class="duration-field">
+    <input type="number" name="{{ prefix }}_hours" min="0" step="1" inputmode="numeric" aria-label="Hours, {{ label }}"
+           value="{{ minutes // 60 if minutes is not none else '' }}">
+    <span>h</span>
+    <input type="number" name="{{ prefix }}_mins" min="0" max="59" step="1" inputmode="numeric" aria-label="Minutes, {{ label }}"
+           value="{{ minutes % 60 if minutes is not none else '' }}">
+    <span>m</span>
+</span>
+{% endmacro %}
+
 {% macro read_date_field(label, name, value) %}
 <label>
     {{ label }}
@@ -307,11 +320,38 @@
 <section>
     <div class="bundle-section-title">
         <h2 class="section-title">Books in this Bundle</h2>
-        {% if book.bundle_children %}
+        {% if book.bundle_children and book.is_audiobook %}
+        <button type="button" class="btn-compact outline" onclick="toggleForm('start-times-form')">Start Times&hellip;</button>
+        {% elif book.bundle_children %}
         <button type="button" class="btn-compact outline" onclick="toggleForm('start-pages-form')">Start Pages&hellip;</button>
         {% endif %}
     </div>
-    {% if book.bundle_children %}
+    {% if book.bundle_children and book.is_audiobook %}
+    {# An audiobook bundle's books are placed by the time they start at,
+       against the bundle's length (see Book.bundle_in_time). #}
+    <form method="post" action="{{ url_for('books.bundle_start_times', id=book.id) }}" class="read-form start-pages-form" id="start-times-form" hidden>
+        <p class="secondary">Where each book starts in the audiobook, the first usually at 0h 0m. A book runs to the next one's start, and the last to the end. Books with their own lengths can be filled in from those; check them against the chapter list in your player.</p>
+        <button type="button" class="btn-compact outline" onclick="fillStartTimes()">Fill from the books' lengths</button>
+        <p class="secondary" id="start-times-fill-message" hidden></p>
+        <div class="form-grid">
+            <label>
+                Length of the bundle
+                {{ hm_boxes('length', book.audio_minutes, 'the bundle') }}
+            </label>
+        </div>
+        {% for child in book.ordered_bundle_children %}
+        <label class="start-page-row start-time-row" data-length="{{ child.audio_minutes or '' }}" data-title="{{ child.title }}">
+            <span>{% if child.series_number is not none %}#{{ child.series_number|num }} {% endif %}{{ child.title }}</span>
+            {{ hm_boxes('start_' ~ child.id, child.bundle_start_minute, child.title) }}
+            <small class="start-page-from"></small>
+        </label>
+        {% endfor %}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save Start Times</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('start-times-form')">Cancel</button>
+        </div>
+    </form>
+    {% elif book.bundle_children %}
     {# Where each book starts in the bundle, which is what places it: the
        books' own page counts are their standalone editions'. #}
     <form method="post" action="{{ url_for('books.bundle_start_pages', id=book.id) }}" class="read-form start-pages-form" id="start-pages-form" hidden>
@@ -353,7 +393,7 @@
                 {% set place = child.bundle_range %}
                 {% if place %}
                 {% set fraction = child.progress_in_bundle %}
-                <div class="book-card-bundle-place">pp. {{ place.first }}&ndash;{{ place.last }}{% if fraction %} &middot; {{ (fraction * 100)|round|int }}%{% endif %}</div>
+                <div class="book-card-bundle-place">{% if book.bundle_in_time %}{{ (place.first - 1)|duration }}&ndash;{{ place.last|duration }}{% else %}pp. {{ place.first }}&ndash;{{ place.last }}{% endif %}{% if fraction %} &middot; {{ (fraction * 100)|round|int }}%{% endif %}</div>
                 {% endif %}
             </div>
         </a>
@@ -719,6 +759,46 @@ function fillStartPages(input) {
             ', in series order. Check each match before saving. ' + notes.join(' ');
         message.hidden = false;
     });
+}
+
+
+// Start times from the books' own lengths: each starts where the ones before
+// it add up to. A book without a length stops the count there.
+function fillStartTimes() {
+    var rows = document.querySelectorAll('#start-times-form .start-time-row');
+    var message = document.getElementById('start-times-fill-message');
+    var at = 0, gap = null;
+    rows.forEach(function(row) {
+        var hours = row.querySelector('input[name$=_hours]');
+        var mins = row.querySelector('input[name$=_mins]');
+        var note = row.querySelector('.start-page-from');
+        if (gap) {
+            note.textContent = 'Not filled: it comes after ' + gap;
+            return;
+        }
+        hours.value = Math.floor(at / 60);
+        mins.value = at % 60;
+        note.textContent = '';
+        var length = Number(row.dataset.length);
+        if (length) at += length; else gap = row.dataset.title + ', which has no length';
+    });
+    var total = Number(document.querySelector('#start-times-form input[name=length_hours]').value || 0) * 60
+              + Number(document.querySelector('#start-times-form input[name=length_mins]').value || 0);
+    var text = 'Filled in from the books\' lengths, in series order. Check each against the chapter list before saving.';
+    if (!gap && total) {
+        var over = total - at;
+        if (over > 0) text += ' The books add up to ' + duration(at) + ', ' + duration(over) +
+                              ' less than the bundle (intros and credits, most likely).';
+        else if (over < 0) text += ' The books add up to ' + duration(at) + ', ' + duration(-over) +
+                                   ' more than the bundle: check its length.';
+    }
+    message.textContent = text;
+    message.hidden = false;
+}
+
+function duration(minutes) {
+    var h = Math.floor(minutes / 60), m = minutes % 60;
+    return h && m ? h + 'h ' + m + 'm' : h ? h + 'h' : m + 'm';
 }
 
 

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.28.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Audiobook bundles: a bundle with a length is logged in hours and minutes, or the time left, like a single audiobook (“51h 40m left of 78h 39m · 34%”), and each of its books' progress comes from where it starts",
+      "Start Times on an audiobook bundle's page, in place of Start Pages: the bundle's length and the time each book starts at, with a button to fill them in from the books' own lengths",
+      "The bundle's book cards show where each book runs (“19h 40m–40h 30m · 35%”), and the dashboard card the book's share in time (“35% · ≈ 7h 19m of 20h 50m”) as well as the bundle's",
+      "Finishing one book and starting the next is asked about when an update in time passes a start, as it is for pages, and the Journal counts a bundle's updates as time listened"
+    ]
+  },
+  {
     "version": "1.27.0",
     "date": "2026-12-10",
     "changes": [
