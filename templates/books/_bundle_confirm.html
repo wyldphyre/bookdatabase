@@ -1,0 +1,17 @@
+{# The questions an update on a bundle asks, in place of a dashboard card's
+   progress block (books/bundle_confirm.html is the same as a page). Cancel
+   puts the block back as it was. #}
+{% from 'books/_progress.html' import bundle_questions %}
+<div class="read-progress" id="read-progress-{{ card_read.id }}">
+    <form method="post" action="{{ url_for('books.progress_add', book_id=bundle.id) }}" class="bundle-questions"
+          hx-post="{{ url_for('books.progress_add', book_id=bundle.id) }}"
+          hx-target="#read-progress-{{ card_read.id }}" hx-swap="outerHTML">
+        {{ bundle_questions(bundle, questions, fields, form) }}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save</button>
+            <button type="button" class="btn-compact outline secondary"
+                    hx-get="{{ url_for('books.progress_block', id=card_read.id) }}"
+                    hx-target="#read-progress-{{ card_read.id }}" hx-swap="outerHTML">Cancel</button>
+        </div>
+    </form>
+</div>

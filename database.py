@@ -7,7 +7,7 @@ from models import db, BookFormat, AuthorGender, NOT_SPECIFIED_FORMAT
 
 logger = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 18
+CURRENT_SCHEMA_VERSION = 22
 
 
 @event.listens_for(Engine, 'connect')
@@ -358,6 +358,56 @@ def run_migrations():
                 cursor.execute("ALTER TABLE book ADD COLUMN release_date DATE")
             if 'release_notified_at' not in columns:
                 cursor.execute("ALTER TABLE book ADD COLUMN release_notified_at DATETIME")
+            conn.commit()
+
+        if version < 19:
+            # Reading progress through bundles: where each book in a bundle
+            # starts, and progress entries that belong to a bundle rather
+            # than a read. SQLite can't drop the NOT NULL on read_id in
+            # place, so a progress table from v1.25.0 is rebuilt.
+            cursor.execute("PRAGMA table_info(book)")
+            if 'bundle_start_page' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN bundle_start_page INTEGER")
+            cursor.execute("PRAGMA table_info(reading_progress)")
+            columns = {row[1]: row for row in cursor.fetchall()}
+            if 'bundle_id' not in columns:
+                cursor.execute("""
+                    CREATE TABLE reading_progress_new (
+                        id INTEGER NOT NULL PRIMARY KEY,
+                        read_id INTEGER REFERENCES read(id),
+                        bundle_id INTEGER REFERENCES book(id),
+                        logged_at DATETIME NOT NULL,
+                        unit VARCHAR(10) NOT NULL,
+                        value FLOAT NOT NULL,
+                        note VARCHAR(500))""")
+                cursor.execute("""
+                    INSERT INTO reading_progress_new (id, read_id, logged_at, unit, value, note)
+                    SELECT id, read_id, logged_at, unit, value, note FROM reading_progress""")
+                cursor.execute("DROP TABLE reading_progress")
+                cursor.execute("ALTER TABLE reading_progress_new RENAME TO reading_progress")
+            cursor.execute("CREATE INDEX IF NOT EXISTS ix_reading_progress_read_id ON reading_progress (read_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS ix_reading_progress_bundle_id ON reading_progress (bundle_id)")
+            conn.commit()
+
+        if version < 20:
+            # Audiobook progress: a book's length, to measure it in time
+            cursor.execute("PRAGMA table_info(book)")
+            if 'audio_minutes' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN audio_minutes INTEGER")
+            conn.commit()
+
+        if version < 21:
+            # Importing audiobooks: a book's Audible page
+            cursor.execute("PRAGMA table_info(book)")
+            if 'audible_url' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN audible_url VARCHAR(500)")
+            conn.commit()
+
+        if version < 22:
+            # Audiobook bundles: where each book starts, in minutes
+            cursor.execute("PRAGMA table_info(book)")
+            if 'bundle_start_minute' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN bundle_start_minute INTEGER")
             conn.commit()
 
         if version < CURRENT_SCHEMA_VERSION:

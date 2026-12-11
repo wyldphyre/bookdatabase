@@ -20,7 +20,7 @@
 
         <label>
             Subtitle
-            <input type="text" name="subtitle" value="{{ book.subtitle or '' if book else '' }}">
+            <input type="text" name="subtitle" value="{{ prefill.subtitle if prefill and prefill.subtitle else (book.subtitle or '' if book else '') }}">
         </label>
     </div>
 
@@ -205,6 +205,27 @@
         <label>
             Page Count
             <input type="number" name="page_count" value="{{ prefill.page_count if prefill and prefill.page_count else (book.page_count or '' if book else '') }}" min="0">
+        </label>
+
+        {# Brought back as typed if the form comes back with a mistake #}
+        {% if request.method == 'POST' %}
+        {% set audio_hours, audio_mins = request.form.get('audio_hours', ''), request.form.get('audio_mins', '') %}
+        {% elif book and book.audio_minutes %}
+        {% set audio_hours, audio_mins = book.audio_minutes // 60, book.audio_minutes % 60 %}
+        {% elif prefill and prefill.audio_minutes %}
+        {% set audio_hours, audio_mins = prefill.audio_minutes // 60, prefill.audio_minutes % 60 %}
+        {% else %}
+        {% set audio_hours, audio_mins = '', '' %}
+        {% endif %}
+        <label>
+            Audiobook Length
+            <span class="duration-field">
+                <input type="number" name="audio_hours" value="{{ audio_hours }}" min="0" step="1" inputmode="numeric" aria-label="Hours">
+                <span>h</span>
+                <input type="number" name="audio_mins" value="{{ audio_mins }}" min="0" max="59" step="1" inputmode="numeric" aria-label="Minutes">
+                <span>m</span>
+            </span>
+            <small>Progress is then logged in time</small>
         </label>
 
         <label>
@@ -515,6 +536,11 @@
         <label>
             Kobo URL
             <input type="url" name="kobo_url" value="{{ prefill.kobo_url if prefill and prefill.kobo_url else (book.kobo_url or '' if book else '') }}" placeholder="https://www.kobo.com/.../ebook/...">
+        </label>
+
+        <label>
+            Audible URL
+            <input type="url" name="audible_url" value="{{ prefill.audible_url if prefill and prefill.audible_url else (book.audible_url or '' if book else '') }}" placeholder="https://www.audible.com/pd/...">
         </label>
     </div>
 

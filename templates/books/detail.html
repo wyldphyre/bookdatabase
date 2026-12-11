@@ -1,13 +1,47 @@
 {% extends "base.html" %}
 {% from "_cover.html" import book_cover %}
+{% from "books/_progress.html" import position, progress_fields, progress_log %}
 
 {% block title %}{{ book.title }} - Book Database{% endblock %}
 
 {% block page_heading %}{% endblock %}
 
+{# A read's start or finish: a date, and a time of day if you want one.
+   Midnight stands for no time, so it leaves the time box empty. #}
+{# Hours and minutes boxes named <prefix>_hours and <prefix>_mins, for a
+   time such as where a book starts in an audiobook bundle #}
+{% macro hm_boxes(prefix, minutes, label) %}
+<span class="duration-field">
+    <input type="number" name="{{ prefix }}_hours" min="0" step="1" inputmode="numeric" aria-label="Hours, {{ label }}"
+           value="{{ minutes // 60 if minutes is not none else '' }}">
+    <span>h</span>
+    <input type="number" name="{{ prefix }}_mins" min="0" max="59" step="1" inputmode="numeric" aria-label="Minutes, {{ label }}"
+           value="{{ minutes % 60 if minutes is not none else '' }}">
+    <span>m</span>
+</span>
+{% endmacro %}
+
+{% macro read_date_field(label, name, value) %}
+<label>
+    {{ label }}
+    <span class="date-time-field">
+        <input type="date" name="{{ name }}" value="{{ value.strftime('%Y-%m-%d') if value else '' }}" oninput="warnBadDate(this)">
+        <input type="time" name="{{ name }}_time" aria-label="{{ label }} time (optional)"
+               value="{{ value.strftime('%H:%M') if value and (value.hour or value.minute or value.second) else '' }}">
+    </span>
+    <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
+</label>
+{% endmacro %}
+
 {% block content %}
 <div class="book-detail-page">
-{% if not book.page_count %}
+{% if book.is_audiobook %}
+{% if not book.audio_minutes %}
+<article class="flash flash-warning">
+    This audiobook has no length. <a href="{{ url_for('books.book_edit', id=book.id) }}">Edit the book</a> to add one.
+</article>
+{% endif %}
+{% elif not book.page_count %}
 <article class="flash flash-warning">
     This book has no page count. <a href="{{ url_for('books.book_edit', id=book.id) }}">Edit the book</a> to add one.
 </article>
@@ -47,6 +81,11 @@
                         <a href="https://www.kobo.com/au/en/search?query={{ search_q }}" target="_blank" rel="noopener">Find on Kobo</a>
                         {% endif %}
                     </li>
+                    {% if book.audible_url %}
+                    <li><a href="{{ book.audible_url|safe_href }}" target="_blank" rel="noopener">View on Audible</a></li>
+                    {% elif book.format and book.format.name == 'Audiobook' %}
+                    <li><a href="https://www.audible.com.au/search?keywords={{ search_q }}" target="_blank" rel="noopener">Find on Audible</a></li>
+                    {% endif %}
                 </ul>
             </div>
         </div>
@@ -119,6 +158,9 @@
             {% if book.page_count %}
             <span class="detail-fact"><span class="detail-fact-label">Pages</span> {{ book.page_count }}</span>
             {% endif %}
+            {% if book.audio_minutes %}
+            <span class="detail-fact"><span class="detail-fact-label">Length</span> {{ book.audio_minutes|duration }}</span>
+            {% endif %}
             {% if book.date_purchased %}
             <span class="detail-fact"><span class="detail-fact-label">Purchased</span> {{ book.date_purchased.strftime('%Y-%m-%d') }}</span>
             {% endif %}
@@ -157,6 +199,13 @@
 
         {% if book.is_book_bundle %}
         <p><mark>Book Bundle</mark> {% if book.bundled_books %}({{ book.bundled_books }}){% endif %}</p>
+        {% endif %}
+
+        {% set active = book.active_read %}
+        {% if book.bundle_children %}
+        {% with bundle = book %}{% include 'books/_bundle_progress.html' %}{% endwith %}
+        {% elif active %}
+        {% with read = active, source = 'book' %}{% include 'books/_read_progress.html' %}{% endwith %}
         {% endif %}
 
         <div class="detail-actions">
@@ -269,9 +318,70 @@
 
 {% if book.bundle_children or book.is_book_bundle %}
 <section>
-    <h2 class="section-title">Books in this Bundle</h2>
+    <div class="bundle-section-title">
+        <h2 class="section-title">Books in this Bundle</h2>
+        {% if book.bundle_children and book.is_audiobook %}
+        <button type="button" class="btn-compact outline" onclick="toggleForm('start-times-form')">Start Times&hellip;</button>
+        {% elif book.bundle_children %}
+        <button type="button" class="btn-compact outline" onclick="toggleForm('start-pages-form')">Start Pages&hellip;</button>
+        {% endif %}
+    </div>
+    {% if book.bundle_children and book.is_audiobook %}
+    {# An audiobook bundle's books are placed by the time they start at,
+       against the bundle's length (see Book.bundle_in_time). #}
+    <form method="post" action="{{ url_for('books.bundle_start_times', id=book.id) }}" class="read-form start-pages-form" id="start-times-form" hidden>
+        <p class="secondary">Where each book starts in the audiobook, the first usually at 0h 0m. A book runs to the next one's start, and the last to the end. Books with their own lengths can be filled in from those; check them against the chapter list in your player.</p>
+        <button type="button" class="btn-compact outline" onclick="fillStartTimes()">Fill from the books' lengths</button>
+        <p class="secondary" id="start-times-fill-message" hidden></p>
+        <div class="form-grid">
+            <label>
+                Length of the bundle
+                {{ hm_boxes('length', book.audio_minutes, 'the bundle') }}
+            </label>
+        </div>
+        {% for child in book.ordered_bundle_children %}
+        <label class="start-page-row start-time-row" data-length="{{ child.audio_minutes or '' }}" data-title="{{ child.title }}">
+            <span>{% if child.series_number is not none %}#{{ child.series_number|num }} {% endif %}{{ child.title }}</span>
+            {{ hm_boxes('start_' ~ child.id, child.bundle_start_minute, child.title) }}
+            <small class="start-page-from"></small>
+        </label>
+        {% endfor %}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save Start Times</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('start-times-form')">Cancel</button>
+        </div>
+    </form>
+    {% elif book.bundle_children %}
+    {# Where each book starts in the bundle, which is what places it: the
+       books' own page counts are their standalone editions'. #}
+    <form method="post" action="{{ url_for('books.bundle_start_pages', id=book.id) }}" class="read-form start-pages-form" id="start-pages-form" hidden>
+        <p class="secondary">The page of the bundle each book starts on. A book runs to the page before the next one starts, and the last to the end of the bundle. Choose a file from the Omnibus TOC Extractor to fill them in, matched in series order, and check each match before saving.</p>
+        <label>
+            Fill in from an extractor file
+            <input type="file" accept=".json,application/json" onchange="fillStartPages(this)">
+        </label>
+        <p class="secondary" id="start-pages-fill-message" hidden></p>
+        <div class="form-grid">
+            <label>
+                Pages in the bundle
+                <input type="number" name="page_count" value="{{ book.page_count or '' }}" min="1" step="1" inputmode="numeric">
+            </label>
+        </div>
+        {% for child in book.ordered_bundle_children %}
+        <label class="start-page-row">
+            <span>{% if child.series_number is not none %}#{{ child.series_number|num }} {% endif %}{{ child.title }}</span>
+            <input type="number" name="start_{{ child.id }}" value="{{ child.bundle_start_page or '' }}" min="1" step="1" inputmode="numeric" aria-label="Start page of {{ child.title }}">
+            <small class="start-page-from"></small>
+        </label>
+        {% endfor %}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">Save Start Pages</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('start-pages-form')">Cancel</button>
+        </div>
+    </form>
+    {% endif %}
     <div class="book-grid book-grid--compact">
-        {% for child in book.bundle_children %}
+        {% for child in book.ordered_bundle_children %}
         <a href="{{ url_for('books.book_detail', id=child.id) }}" class="book-card" style="text-decoration: none; color: inherit;">
             {{ book_cover(child, show_bundle=false) }}
             <div class="book-card-content">
@@ -279,6 +389,11 @@
                 <div class="book-card-author" title="{{ child.author_names or 'Unknown Author' }}">{{ child.author_names or 'Unknown Author' }}</div>
                 {% if child.rating_label %}
                 <div class="rating">{{ child.rating_label }}</div>
+                {% endif %}
+                {% set place = child.bundle_range %}
+                {% if place %}
+                {% set fraction = child.progress_in_bundle %}
+                <div class="book-card-bundle-place">{% if book.bundle_in_time %}{{ (place.first - 1)|duration }}&ndash;{{ place.last|duration }}{% else %}pp. {{ place.first }}&ndash;{{ place.last }}{% endif %}{% if fraction %} &middot; {{ (fraction * 100)|round|int }}%{% endif %}</div>
                 {% endif %}
             </div>
         </a>
@@ -313,10 +428,51 @@
             <span class="detail-fact"><span class="detail-fact-label">Avg</span> {{ read_stats.avg_days }} {{ 'day' if read_stats.avg_days == 1 else 'days' }}</span>
             {% endif %}
         </div>
-        {% if not book.bundle_children %}
-        <button type="button" class="btn-compact outline" onclick="toggleAddRead()">+ Add Read</button>
-        {% endif %}
+        <div class="reads-summary-actions">
+            {% if book.parent %}
+            {# A book in a bundle is logged as a position in the bundle, which
+               its progress is worked out from #}
+            <a href="{{ url_for('books.book_detail', id=book.parent.id, tab='reads') }}" role="button" class="btn-compact outline"
+               title="Progress is logged on the bundle">+ Log Progress</a>
+            {% else %}
+            <button type="button" class="btn-compact outline" onclick="toggleForm('add-progress-form')">+ Log Progress</button>
+            {% endif %}
+            {% if not book.bundle_children %}
+            <button type="button" class="btn-compact outline" onclick="toggleForm('add-read-form')">+ Add Read</button>
+            {% endif %}
+        </div>
     </div>
+
+    {# On a book, logs on the active read; with none, it starts one, dated the
+       day of the update, so a book picked up again can be logged straight
+       away. On a bundle, logs where you are in the bundle. #}
+    {% if not book.parent %}
+    <form method="post" action="{{ url_for('books.progress_add', book_id=book.id) }}" class="read-form" id="add-progress-form" hidden>
+        <input type="hidden" name="tab" value="reads">
+        {% if book.bundle_children %}
+        {{ progress_fields(book, book.bundle_progress_unit, now) }}
+        {% else %}
+        {% if active %}
+        <input type="hidden" name="read_id" value="{{ active.id }}">
+        {% else %}
+        <input type="hidden" name="start" value="1">
+        <p class="secondary">You're not reading this book, so this starts a new read, dated the day of this update.</p>
+        {% endif %}
+        {{ progress_fields(book, active.progress_unit if active else book.default_progress_unit, now) }}
+        {% endif %}
+        <div class="read-form-actions">
+            <button type="submit" class="btn-compact">{{ 'Start Reading and Log' if not active and not book.bundle_children else 'Log Progress' }}</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('add-progress-form')">Cancel</button>
+        </div>
+    </form>
+    {% endif %}
+
+    {% if book.bundle_progress %}
+    <div class="bundle-log">
+        <h3 class="bundle-log-title">Progress through the bundle</h3>
+        {{ progress_log(book.bundle_progress, true, open=true) }}
+    </div>
+    {% endif %}
 
     {% if not book.bundle_children %}
     <form method="post" action="{{ url_for('books.read_add', book_id=book.id) }}" class="read-form" id="add-read-form" hidden>
@@ -330,20 +486,12 @@
                     <option value="Abandoned">Abandoned</option>
                 </select>
             </label>
-            <label>
-                Start Date
-                <input type="date" name="start_date" oninput="warnBadDate(this)">
-                <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-            </label>
-            <label>
-                Finish Date
-                <input type="date" name="finish_date" oninput="warnBadDate(this)">
-                <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-            </label>
+            {{ read_date_field('Start', 'start_date', none) }}
+            {{ read_date_field('Finish', 'finish_date', none) }}
         </div>
         <div class="read-form-actions">
             <button type="submit" class="btn-compact">Add Read</button>
-            <button type="button" class="btn-compact outline secondary" onclick="toggleAddRead()">Cancel</button>
+            <button type="button" class="btn-compact outline secondary" onclick="toggleForm('add-read-form')">Cancel</button>
         </div>
     </form>
     {% endif %}
@@ -376,12 +524,18 @@
                 {% set days = read.start_date|days_since %}
                 <span class="read-duration">{{ days }} {{ 'day' if days == 1 else 'days' }} so far</span>
                 {% endif %}
+                {% set latest = read.latest_progress %}
+                {% if latest and read.status == 'Reading' %}
+                <span class="read-duration">at {{ position(latest) }}</span>
+                {% elif latest and read.status == 'Abandoned' %}
+                <span class="read-duration">stopped at {{ position(latest) }}</span>
+                {% endif %}
                 {% if not entry.child %}
                 <div class="read-row-actions">
                     <button type="button" class="btn-compact outline secondary" onclick="toggleReadEdit({{ read.id }})">Edit</button>
                     <button type="button" class="btn-compact outline secondary"
                             hx-delete="{{ url_for('books.read_delete', id=read.id, tab='reads') }}"
-                            hx-confirm="Delete this read entry?"
+                            hx-confirm="Delete this read{% if read.progress %} and its {{ read.progress|length }} progress {{ 'update' if read.progress|length == 1 else 'updates' }}{% endif %}?"
                             aria-label="Delete read">&times;</button>
                 </div>
                 {% endif %}
@@ -398,22 +552,19 @@
                             <option value="Abandoned" {% if read.status == 'Abandoned' %}selected{% endif %}>Abandoned</option>
                         </select>
                     </label>
-                    <label>
-                        Start Date
-                        <input type="date" name="start_date" value="{{ read.start_date.strftime('%Y-%m-%d') if read.start_date else '' }}" oninput="warnBadDate(this)">
-                        <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-                    </label>
-                    <label>
-                        Finish Date
-                        <input type="date" name="finish_date" value="{{ read.finish_date.strftime('%Y-%m-%d') if read.finish_date else '' }}" oninput="warnBadDate(this)">
-                        <small class="date-warning" style="display:none; color: var(--pico-del-color);">⚠ Date looks wrong — check the year</small>
-                    </label>
+                    {{ read_date_field('Start', 'start_date', read.start_date) }}
+                    {{ read_date_field('Finish', 'finish_date', read.finish_date) }}
                 </div>
                 <div class="read-form-actions">
                     <button type="submit" class="btn-compact">Update Read</button>
                     <button type="button" class="btn-compact outline secondary" onclick="toggleReadEdit({{ read.id }})">Cancel</button>
                 </div>
             </form>
+            {% endif %}
+            {% if read.progress %}
+            {# A bundle's page shows its books' logs but, as with their reads,
+               they're edited on the book's own page. #}
+            {{ progress_log(read.progress, not entry.child, open=read.status == 'Reading') }}
             {% endif %}
         </li>
         {% endfor %}
@@ -472,7 +623,7 @@ document.getElementById('bundle-add-url').addEventListener('keydown', function(e
 })();
 
 function warnBadDate(input) {
-    const warning = input.nextElementSibling;
+    const warning = input.closest('label').querySelector('.date-warning');
     if (!warning || !warning.classList.contains('date-warning')) return;
     if (!input.value) { warning.style.display = 'none'; return; }
     const year = new Date(input.value).getFullYear();
@@ -570,11 +721,86 @@ document.addEventListener('click', function(e) {
 {% endif %}
 
 <script>
-function toggleAddRead() {
-    var form = document.getElementById('add-read-form');
-    form.hidden = !form.hidden;
-    if (!form.hidden) form.querySelector('select, input:not([type=hidden])').focus();
+// Fill the start pages form from an Omnibus TOC Extractor file:
+// {"omnibus_title", "total_pages", "child_books": [{"title", "start_page"}]}.
+// Books are matched in order and nothing is saved until the form is, so each
+// match can be checked first; the file's title is shown beside each box.
+function fillStartPages(input) {
+    var file = input.files[0];
+    var message = document.getElementById('start-pages-fill-message');
+    if (!file) return;
+    file.text().then(function(text) {
+        var data = null;
+        try { data = JSON.parse(text); } catch (e) {}
+        if (!data || !Array.isArray(data.child_books)) {
+            message.textContent = "That file doesn't list any books, so it isn't one the extractor made.";
+            message.hidden = false;
+            return;
+        }
+        var rows = document.querySelectorAll('#start-pages-form .start-page-row');
+        rows.forEach(function(row, i) {
+            var found = data.child_books[i];
+            row.querySelector('input').value = found ? found.start_page : '';
+            row.querySelector('.start-page-from').textContent = found ? 'From the file: ' + found.title : 'Not in the file';
+        });
+        var notes = [];
+        var total = document.querySelector('#start-pages-form input[name=page_count]');
+        if (data.total_pages) {
+            if (total.value && Number(total.value) !== data.total_pages) {
+                notes.push("The bundle's page count changes from " + total.value + ' to the file\'s ' + data.total_pages +
+                           ', which the start pages are counted in.');
+            }
+            total.value = data.total_pages;
+        }
+        if (data.child_books.length !== rows.length) {
+            notes.push('The file lists ' + data.child_books.length + ' books and the bundle has ' + rows.length + '.');
+        }
+        message.textContent = 'Filled in from ' + (data.omnibus_title || file.name) +
+            ', in series order. Check each match before saving. ' + notes.join(' ');
+        message.hidden = false;
+    });
 }
+
+
+// Start times from the books' own lengths: each starts where the ones before
+// it add up to. A book without a length stops the count there.
+function fillStartTimes() {
+    var rows = document.querySelectorAll('#start-times-form .start-time-row');
+    var message = document.getElementById('start-times-fill-message');
+    var at = 0, gap = null;
+    rows.forEach(function(row) {
+        var hours = row.querySelector('input[name$=_hours]');
+        var mins = row.querySelector('input[name$=_mins]');
+        var note = row.querySelector('.start-page-from');
+        if (gap) {
+            note.textContent = 'Not filled: it comes after ' + gap;
+            return;
+        }
+        hours.value = Math.floor(at / 60);
+        mins.value = at % 60;
+        note.textContent = '';
+        var length = Number(row.dataset.length);
+        if (length) at += length; else gap = row.dataset.title + ', which has no length';
+    });
+    var total = Number(document.querySelector('#start-times-form input[name=length_hours]').value || 0) * 60
+              + Number(document.querySelector('#start-times-form input[name=length_mins]').value || 0);
+    var text = 'Filled in from the books\' lengths, in series order. Check each against the chapter list before saving.';
+    if (!gap && total) {
+        var over = total - at;
+        if (over > 0) text += ' The books add up to ' + duration(at) + ', ' + duration(over) +
+                              ' less than the bundle (intros and credits, most likely).';
+        else if (over < 0) text += ' The books add up to ' + duration(at) + ', ' + duration(-over) +
+                                   ' more than the bundle: check its length.';
+    }
+    message.textContent = text;
+    message.hidden = false;
+}
+
+function duration(minutes) {
+    var h = Math.floor(minutes / 60), m = minutes % 60;
+    return h && m ? h + 'h ' + m + 'm' : h ? h + 'h' : m + 'm';
+}
+
 
 function toggleReadEdit(id) {
     var form = document.getElementById('read-edit-' + id);

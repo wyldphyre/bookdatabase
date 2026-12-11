@@ -10,6 +10,8 @@ from sqlalchemy.orm import aliased
 
 from models import (db, Book, Author, AuthorGender, BookFormat, Read, Series, Tag,
                     RATING_LABELS, author_tags, book_authors, book_tags, series_tags)
+from reading_log import empty_totals, first_logged, totals_by_day
+from utils import format_duration
 
 
 def year_window(year, days_elapsed=None):
@@ -26,6 +28,12 @@ def year_window(year, days_elapsed=None):
     if days_elapsed is None:
         return start, full_end
     return start, min(start + timedelta(days=days_elapsed), full_end)
+
+
+def twelve_months_from(now):
+    """The first day of the month eleven before now's, so the twelve whole
+    months up to and including this one start there."""
+    return datetime(now.year, 1, 1) if now.month == 12 else datetime(now.year - 1, now.month + 1, 1)
 
 
 def days_elapsed_in_year(today=None):
@@ -382,7 +390,7 @@ def overview_stats():
     }
 
 
-def reading_stats():
+def reading_stats(now=None):
     status_counts = dict(db.session.query(Read.status, func.count(Read.id)).group_by(Read.status).all())
     completed = status_counts.get('Completed', 0)
     abandoned = status_counts.get('Abandoned', 0)
@@ -400,15 +408,16 @@ def reading_stats():
     avg_days = (sum((finish - start).days for start, finish in with_dates) / len(with_dates)
                 if with_dates else 0)
 
-    # Books read per month over the last twelve, empty months included
-    now = datetime.now()
-    twelve_months_ago = now - timedelta(days=365)
+    # Books read per month over the last twelve whole months (this one so
+    # far), empty months included
+    now = now or datetime.now()
+    months_from = twelve_months_from(now)
     month = func.strftime('%Y-%m', Read.finish_date)
     monthly_rows = dict(db.session.query(month, func.count(Read.id))
-                        .filter(Read.status == 'Completed', Read.finish_date >= twelve_months_ago)
+                        .filter(Read.status == 'Completed', Read.finish_date >= months_from)
                         .group_by(month).all())
     monthly_data = {}
-    current = twelve_months_ago.replace(day=1)
+    current = months_from
     while current <= now:
         key = current.strftime('%Y-%m')
         monthly_data[key] = monthly_rows.get(key, 0)
@@ -435,6 +444,58 @@ def reading_stats():
         'rating_data': {RATING_LABELS.get(int(r), str(r)): count for r, count in rating_rows},
         'most_read_books': most_read_books,
         'purchase_reads': purchase_to_read_stats(owned_purchases_with_reads()),
+        'logged': logged_reading(now),
+    }
+
+
+LOGGED_DAYS = 30
+
+
+def logged_reading(now=None):
+    """Pages read and time listened, from the progress log: per day over the
+    last 30, and per month over the last twelve (from the month logging
+    began, if that's later). None before anything's been logged.
+
+    A reading day is one with an update; pages per reading day averages
+    over the days with pages, so a day spent listening doesn't lower it."""
+    first = first_logged()
+    if first is None:
+        return None
+    now = now or datetime.now()
+    today = datetime(now.year, now.month, now.day)
+    days_from = today - timedelta(days=LOGGED_DAYS - 1)
+    months_from = max(twelve_months_from(now), datetime(first.year, first.month, 1))
+
+    by_day = totals_by_day(min(days_from, months_from), today + timedelta(days=1))
+    recent = {day: totals for day, totals in by_day.items() if day >= days_from.date()}
+    by_month = {}
+    for day, totals in by_day.items():
+        if day >= months_from.date():
+            month = by_month.setdefault(day.strftime('%Y-%m'), empty_totals())
+            for key in month:
+                month[key] += totals[key]
+
+    pages = sum(t['pages'] for t in recent.values())
+    page_days = sum(1 for t in recent.values() if t['pages'])
+    minutes = sum(t['minutes'] for t in recent.values())
+
+    def series(totals):
+        return {
+            'labels': list(totals),
+            'pages': [t['pages'] for t in totals.values()],
+            'hours': [round(t['minutes'] / 60, 1) for t in totals.values()],
+            'listened': [format_duration(t['minutes']) for t in totals.values()],
+        }
+
+    return {
+        'pages': pages,
+        'reading_days': sum(1 for t in recent.values() if t['updates']),
+        'pages_per_day': round(pages / page_days) if page_days else None,
+        'minutes': minutes,
+        'unmeasured': sum(t['unmeasured'] for t in recent.values()),
+        'listening': any(t['minutes'] for t in by_day.values()),
+        'days': series({f'{day.day} {day:%b}': totals for day, totals in recent.items()}),
+        'months': series(by_month),
     }
 
 

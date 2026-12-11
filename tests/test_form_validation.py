@@ -14,12 +14,13 @@ import os
 import shutil
 import tempfile
 import unittest
+from datetime import datetime
 
 from PIL import Image
 
 from models import db, Author, Book, BookFormat, Read, Series
 from app_for_tests import make_test_app
-from utils import http_url, parse_float, validate_rating
+from utils import http_url, parse_date_time, parse_float, validate_rating
 
 
 def png_upload(name='cover.png'):
@@ -154,6 +155,61 @@ class ReadStatusTest(FormTestCase):
         self.assertEqual(db.session.get(Read, read.id).status, 'Completed')
 
 
+class ReadTimeTest(FormTestCase):
+    """A read's start and finish: a date, and a time of day if you want one."""
+
+    def setUp(self):
+        super().setUp()
+        self.book = Book(title='A Book', format_id=self.kindle.id, owned=True)
+        db.session.add(self.book)
+        db.session.commit()
+
+    def read(self, **fields):
+        read = Read(book=self.book, **fields)
+        db.session.add(read)
+        db.session.commit()
+        return read
+
+    def edit(self, read, **form):
+        self.client.post(f'/reads/{read.id}', data=form)
+        db.session.expire_all()
+        return db.session.get(Read, read.id)
+
+    def test_a_time_is_shown_for_editing(self):
+        self.read(status='Completed', start_date=datetime(2026, 12, 6), finish_date=datetime(2026, 12, 9, 19, 56, 14))
+        page = self.client.get(f'/books/{self.book.id}?tab=reads').get_data(as_text=True)
+        self.assertIn('name="finish_date_time" aria-label="Finish time (optional)"\n               value="19:56"', page)
+        self.assertIn('name="start_date_time" aria-label="Start time (optional)"\n               value=""', page)
+
+    def test_saving_keeps_a_time_it_didnt_change(self):
+        finished = datetime(2026, 12, 9, 19, 56, 14, 953942)
+        read = self.edit(self.read(status='Completed', start_date=datetime(2026, 12, 6), finish_date=finished),
+                         status='Completed', start_date='2026-12-06', start_date_time='',
+                         finish_date='2026-12-09', finish_date_time='19:56')
+        self.assertEqual(read.finish_date, finished)
+        self.assertEqual(read.start_date, datetime(2026, 12, 6))
+
+    def test_a_time_can_be_changed_or_cleared(self):
+        read = self.read(status='Completed', start_date=datetime(2026, 12, 6, 8, 0), finish_date=datetime(2026, 12, 9, 19, 56))
+        read = self.edit(read, status='Completed', start_date='2026-12-06', start_date_time='',
+                         finish_date='2026-12-09', finish_date_time='22:15')
+        self.assertEqual(read.start_date, datetime(2026, 12, 6))
+        self.assertEqual(read.finish_date, datetime(2026, 12, 9, 22, 15))
+
+    def test_a_new_read_can_have_times(self):
+        self.client.post(f'/books/{self.book.id}/reads', data={
+            'status': 'Completed', 'start_date': '2026-12-06', 'start_date_time': '07:30',
+            'finish_date': '2026-12-06', 'finish_date_time': '21:05'})
+        read = Read.query.one()
+        self.assertEqual((read.start_date, read.finish_date), (datetime(2026, 12, 6, 7, 30), datetime(2026, 12, 6, 21, 5)))
+
+    def test_finishing_before_starting_the_same_day(self):
+        read = self.read(status='Reading', start_date=datetime(2026, 12, 6, 9, 0))
+        read = self.edit(read, status='Completed', start_date='2026-12-06', start_date_time='09:00',
+                         finish_date='2026-12-06', finish_date_time='08:00')
+        self.assertEqual(read.status, 'Reading')
+
+
 class AuthorAndSeriesTest(FormTestCase):
     def test_not_a_pen_name_of_itself(self):
         author = Author(name='Solo')
@@ -203,6 +259,13 @@ class ParsingTest(unittest.TestCase):
         for text in ('nan', 'inf', '-inf', 'abc', '', None):
             self.assertIsNone(parse_float(text), text)
         self.assertIsNone(validate_rating(parse_float('nan')))
+
+    def test_parse_date_time(self):
+        self.assertEqual(parse_date_time('2026-12-09', ''), datetime(2026, 12, 9))
+        self.assertEqual(parse_date_time('2026-12-09', '19:56'), datetime(2026, 12, 9, 19, 56))
+        self.assertEqual(parse_date_time('2026-12-09', '19:56:30'), datetime(2026, 12, 9, 19, 56))
+        self.assertEqual(parse_date_time('2026-12-09', 'teatime'), datetime(2026, 12, 9))
+        self.assertIsNone(parse_date_time('', '19:56'))
 
     def test_http_url(self):
         self.assertEqual(http_url(' https://example.com/x '), 'https://example.com/x')

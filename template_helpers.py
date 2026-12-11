@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from flask import url_for
 
-from utils import THUMB_SUBFOLDER, http_url, is_plain_file_name
+from utils import THUMB_SUBFOLDER, format_duration, http_url, is_plain_file_name
 
 
 def register_template_helpers(app, app_version):
@@ -68,6 +68,13 @@ def register_template_helpers(app, app_version):
         otherwise. Links are checked when saved, but some come from store
         pages (series monitoring) or from before that check."""
         return http_url(url) or '#'
+
+    @app.template_filter('duration')
+    def duration_filter(minutes):
+        """Minutes as hours and minutes: "3h 12m", "45m", "11h"."""
+        if minutes is None:
+            return ''
+        return format_duration(minutes)
 
     @app.template_filter('num')
     def num_filter(value):

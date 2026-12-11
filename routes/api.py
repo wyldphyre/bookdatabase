@@ -119,7 +119,7 @@ def capture_page():
     source, parser = book_page_parser(url)
     if not parser:
         logger.info('Capture refused: %s is not a supported book page', url)
-        return jsonify({'error': 'Not a Goodreads, Amazon or Kobo book page'}), 422
+        return jsonify({'error': 'Not a Goodreads, Amazon, Kobo or Audible book page'}), 422
 
     try:
         book_data = parser(BeautifulSoup(html, 'html.parser'), url)

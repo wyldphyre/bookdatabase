@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Book Database",
-  "version": "1.0.0",
-  "description": "Add the Goodreads, Amazon or Kobo book page you're viewing to your Book Database.",
+  "version": "1.1.0",
+  "description": "Add the Goodreads, Amazon, Kobo or Audible book page you're viewing to your Book Database.",
   "minimum_chrome_version": "116",
   "action": {
     "default_title": "Add to Book Database",

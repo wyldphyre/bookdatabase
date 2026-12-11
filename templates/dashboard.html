@@ -126,10 +126,13 @@
             {% set days = read.start_date|days_since %}
             <p class="active-read-meta">Started {{ read.start_date.strftime('%b %d, %Y') }} &middot; {{ days }} {{ 'day' if days == 1 else 'days' }}</p>
             {% endif %}
-            {% if read.book.page_count %}
+            {% if read.book.measured_in_time %}
+            <p class="active-read-meta">{{ read.book.audio_minutes|duration }} long</p>
+            {% elif read.book.page_count %}
             <p class="active-read-meta">{{ read.book.page_count }} pages</p>
             {% endif %}
         </div>
+        {% with source = 'dashboard' %}{% include 'books/_read_progress.html' %}{% endwith %}
         <div class="active-read-actions">
             <form method="post" action="{{ url_for('books.read_complete', id=read.id) }}">
                 <button type="submit" class="outline">Complete</button>

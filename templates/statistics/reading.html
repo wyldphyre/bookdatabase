@@ -29,6 +29,42 @@
     {% endif %}
 </div>
 
+{% if logged %}
+<section class="logged-reading" aria-labelledby="logged-heading">
+    <h2 id="logged-heading">From the Progress Log</h2>
+    <p class="secondary">How far each progress update moved on from the one before it, counted on the day it was logged.
+        {% if logged.unmeasured %}{{ logged.unmeasured }} {{ 'update' if logged.unmeasured == 1 else 'updates' }} in the last 30 days {{ 'was' if logged.unmeasured == 1 else 'were' }} in books without a page count, and {{ "isn't" if logged.unmeasured == 1 else "aren't" }} counted.{% endif %}</p>
+    <div class="stats-summary">
+        {{ stat("{:,}".format(logged.pages), 'Pages, Last 30 Days') }}
+        {% if logged.minutes %}{{ stat(logged.minutes|duration, 'Listened, Last 30 Days') }}{% endif %}
+        {{ stat(logged.reading_days, 'Reading Days, Last 30') }}
+        {% if logged.pages_per_day is not none %}{{ stat(logged.pages_per_day, 'Pages per Reading Day') }}{% endif %}
+    </div>
+    <div class="charts-grid">
+        <article class="chart-container chart-container--wide">
+            <h3>Pages Read per Day</h3>
+            <canvas id="pagesPerDayChart"></canvas>
+        </article>
+        {% if logged.listening %}
+        <article class="chart-container chart-container--wide">
+            <h3>Time Listened per Day</h3>
+            <canvas id="listenedPerDayChart"></canvas>
+        </article>
+        {% endif %}
+        <article class="chart-container{% if not logged.listening %} chart-container--wide{% endif %}">
+            <h3>Pages Read per Month</h3>
+            <canvas id="pagesPerMonthChart"></canvas>
+        </article>
+        {% if logged.listening %}
+        <article class="chart-container">
+            <h3>Time Listened per Month</h3>
+            <canvas id="listenedPerMonthChart"></canvas>
+        </article>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
 {% if most_read_books %}
 <article class="bordered-article">
     <h3>Most Read Books</h3>
@@ -120,6 +156,19 @@ StatsCharts.bar('monthlyChart', {{ monthly_data.keys()|list|tojson }},
     [{ label: 'Books Read', data: {{ monthly_data.values()|list|tojson }}, colour: StatsCharts.colour('monthly') }]);
 StatsCharts.bar('readByYearChart', {{ read_by_year.keys()|list|tojson }},
     [{ label: 'Books Read', data: {{ read_by_year.values()|list|tojson }}, colour: StatsCharts.colour('read') }]);
+{% if logged %}
+{% for period in ('days', 'months') %}
+{% set data = logged[period] %}
+StatsCharts.bar({{ ('pagesPerDayChart' if period == 'days' else 'pagesPerMonthChart')|tojson }}, {{ data.labels|tojson }},
+    [{ label: 'Pages', data: {{ data.pages|tojson }}, colour: StatsCharts.colour('pages') }]);
+{% if logged.listening %}
+const listened_{{ period }} = {{ data.listened|tojson }};
+StatsCharts.bar({{ ('listenedPerDayChart' if period == 'days' else 'listenedPerMonthChart')|tojson }}, {{ data.labels|tojson }},
+    [{ label: 'Hours', data: {{ data.hours|tojson }}, colour: StatsCharts.colour('listened') }],
+    { tooltip: i => listened_{{ period }}[i], suffix: 'h' });
+{% endif %}
+{% endfor %}
+{% endif %}
 StatsCharts.bar('ratingChart', {{ rating_data.keys()|list|tojson }},
     [{ label: 'Books', data: {{ rating_data.values()|list|tojson }}, colour: StatsCharts.colour('rating') }]);
 

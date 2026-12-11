@@ -44,7 +44,7 @@ def release_notification(book, today):
     else:
         message = f'{book.title}{by} is out {when}, if you want to buy it.'
     # A store first, where it can be bought (or downloaded); Goodreads otherwise
-    url = book.amazon_url or book.kobo_url or book.goodreads_url
+    url = book.amazon_url or book.kobo_url or book.audible_url or book.goodreads_url
     return f'Out {when}: {book.title}', message, url
 
 

@@ -22,7 +22,7 @@ from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime
 
-from models import (db, Tag, BookFormat, AuthorGender, Series, Author, Book, Read,
+from models import (db, Tag, BookFormat, AuthorGender, Series, Author, Book, Read, ReadingProgress,
                     ReadingQueue, AuthorInfoSuggestion, PriceWatch, AppSetting, SeriesRelease,
                     book_authors, book_tags, author_tags, series_tags)
 from database import (CURRENT_SCHEMA_VERSION, migrate_imported_data, book_from_external_queue_entry,
@@ -49,6 +49,7 @@ EXPORT_TABLES = [
     ('author', Author.__table__),
     ('book', Book.__table__),
     ('read', Read.__table__),
+    ('reading_progress', ReadingProgress.__table__),
     ('reading_queue', ReadingQueue.__table__),
     ('author_info_suggestion', AuthorInfoSuggestion.__table__),
     ('price_watch', PriceWatch.__table__),

@@ -109,6 +109,9 @@ def _url_key(url):
     m = re.search(r'kobo\.com/(?:[a-z]{2}/[a-z]{2}/)?((?:ebook|audiobook)/[^/?#]+)', url)
     if m:
         return 'kobo:' + m.group(1).lower()
+    m = re.search(r'audible\.[a-z.]+/pd/(?:[^/?#]+/)?([A-Z0-9]{10})(?=[/?#]|$)', url)
+    if m:
+        return 'audible:' + m.group(1)
     return None
 
 
@@ -117,13 +120,14 @@ def find_existing(book_data, limit=5):
     first, then the same title (as series monitoring normalises it) with an
     author in common, or the same title alone when the page named no author."""
     page_key = _url_key(book_data.get('goodreads_url') or book_data.get('amazon_url')
-                        or book_data.get('kobo_url'))
+                        or book_data.get('kobo_url') or book_data.get('audible_url'))
     title_key = match_key(book_data.get('title'))
     authors = {a.lower() for a in book_data.get('authors') or []}
 
-    rows = db.session.query(Book.id, Book.title, Book.goodreads_url, Book.amazon_url, Book.kobo_url).all()
+    rows = db.session.query(Book.id, Book.title, Book.goodreads_url, Book.amazon_url, Book.kobo_url,
+                            Book.audible_url).all()
     by_link = [r.id for r in rows if page_key and page_key in
-               {_url_key(r.goodreads_url), _url_key(r.amazon_url), _url_key(r.kobo_url)}]
+               {_url_key(r.goodreads_url), _url_key(r.amazon_url), _url_key(r.kobo_url), _url_key(r.audible_url)}]
     by_title = [r.id for r in rows if title_key and match_key(r.title) == title_key and r.id not in by_link]
 
     matches = Book.query.filter(Book.id.in_(by_link)).all() if by_link else []

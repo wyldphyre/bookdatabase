@@ -27,7 +27,9 @@ def make_test_app(upload_folder=None, database_uri='sqlite://'):
     from routes.system import system_bp
     from routes.price_watch import price_watch_bp
     from routes.api import api_bp
-    for blueprint in (books_bp, authors_bp, series_bp, queue_bp, search_bp, system_bp, price_watch_bp, api_bp):
+    from routes.journal import journal_bp
+    for blueprint in (books_bp, authors_bp, series_bp, queue_bp, search_bp, system_bp, price_watch_bp, api_bp,
+                      journal_bp):
         app.register_blueprint(blueprint)
     register_template_helpers(app, 'test')
     return app

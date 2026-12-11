@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.29.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Statistics, Reading: pages read per day over the last 30 days and per month, from the progress you log, with the pages, reading days and pages per reading day of the last 30",
+      "Time listened gets its own per-day and per-month charts, once you've logged progress through an audiobook",
+      "Books Read by Month shows the last twelve whole months. It went back 365 days, which added a thirteenth month and counted only part of it"
+    ]
+  },
+  {
+    "version": "1.28.0",
+    "date": "2026-12-11",
+    "changes": [
+      "Audiobook bundles: a bundle with a length is logged in hours and minutes, or the time left, like a single audiobook (“51h 40m left of 78h 39m · 34%”), and each of its books' progress comes from where it starts",
+      "Start Times on an audiobook bundle's page, in place of Start Pages: the bundle's length and the time each book starts at, with a button to fill them in from the books' own lengths",
+      "The bundle's book cards show where each book runs (“19h 40m–40h 30m · 35%”), and the dashboard card the book's share in time (“35% · ≈ 7h 19m of 20h 50m”) as well as the bundle's",
+      "Finishing one book and starting the next is asked about when an update in time passes a start, as it is for pages, and the Journal counts a bundle's updates as time listened"
+    ]
+  },
+  {
+    "version": "1.27.0",
+    "date": "2026-12-10",
+    "changes": [
+      "Audiobooks: a book can have its length (hours and minutes, on its Edit page), shown on the book page, the dashboard and the queue in place of its page count",
+      "An audiobook's page asks for its length when it has none, rather than for a page count, and its progress form no longer asks for the number of pages",
+      "Progress through an audiobook with a length is logged in hours and minutes, from the dashboard card, the book page or the Journal, and a percentage is shown as a time (“50% · ≈ 5h 50m of 11h 40m”)",
+      "Or log the time left, as some players show it: pick “time left” in the progress form on the book page or the Journal (“9h 8m left of 11h 40m”). The dashboard's quick update then asks for the time left too, until you log a different way",
+      "The Journal measures listening in time: “1h → 1h 45m, +45m”, with each day's time listened beside its pages read",
+      "Audible book pages can be added from the browser extension or the Shortcut, as Kobo's can: title, subtitle, authors, length, series, genres, cover, price and release date. Books gain an Audible link (on the Edit page, and View on Audible on the book page)",
+      "Adding an audiobook from Amazon fills in its length, and no longer adds its narrator and publisher as authors",
+      "A subtitle on a page you add a book from now fills in the form's Subtitle"
+    ]
+  },
+  {
+    "version": "1.26.0",
+    "date": "2026-12-10",
+    "changes": [
+      "A new Journal page (in the sidebar, after To Be Read) lists your reading a month at a time, newest first: each progress update with how far it moved on from the one before (“31% → 62%, +128 pages”, or back, if you went back), its note, and for a bundle which book in it that put you in, plus the books you started, finished and abandoned, shown on the update that day that started or finished them where there is one. Each day shows the pages read that day. The links at the top move to the previous or next month with anything in it",
+      "Progress updates can be edited and deleted from the Journal, and + Log Progress there adds a missed update for any book you're reading (or the bundle it's in), coming back to the Journal afterwards",
+      "The date and time box in the progress forms shows the browser's own calendar button, as the date boxes do, so the button you see is the one you can click",
+      "A read's start and finish can have a time of day: editing a read shows its time (a finish from Mark as Completed or the bundle questions has one) and lets you change or clear it, and an empty time box means just the date, as before. Saving a read no longer drops a time it had"
+    ]
+  },
+  {
+    "version": "1.25.0",
+    "date": "2026-12-09",
+    "changes": [
+      "Reading progress: each book you're reading has a progress bar on its dashboard card and at the top of its page, with a box to type where you are now (a percentage, or a page number for a printed book or comic). On the dashboard it saves in place, without reloading the page. Each update records where you were and when, as you entered it: a percentage is shown with the page it works out to (“62% · ≈ p. 257 of 414”) and a page with its percentage",
+      "The Reading History tab lists a read's progress updates, newest first, each with Edit and delete, and + Log Progress adds one for any date and time, with an optional note, so missed updates can be filled in later. Logging progress on a book you're not reading starts a read dated the day of the update. An update further back than the one before it is saved with a warning, and reaching the end suggests marking the read complete. An abandoned read shows where you stopped",
+      "Progress through a bundle: on the bundle's page, Start Pages… (under Books in this Bundle) sets the page of the bundle each book starts on, which is what places it, since the books' own page counts are their standalone editions'. They can be filled in from an Omnibus TOC Extractor file, matched in series order and shown for checking before saving",
+      "Progress on a bundle is logged as where you are in the whole bundle (as an e-reader shows it), from the bundle's page or the dashboard card of the book in it you're reading. Each book's progress is worked out from that, as a percentage (to copy into StoryGraph) and its own pages, and its card shows a thin bar for the bundle with a tick where each book starts. Each bundle's page also shows which book you're in, every book's page range and progress, and the bundle's own log on the Reading History tab",
+      "An update on a bundle that takes you past the end of the book you're reading, into one you haven't started, or right over one asks before changing any reads: finished it, started the next, read the one in between. Each has a suggested answer, and landing within one percent of a book's start suggests not starting it, as that's often rounding at the end of the book before. Nothing is asked about a book you marked complete since the last update, so an afterword can still be logged",
+      "Progress updates are included in backups, and deleting a read or a book deletes its updates"
+    ]
+  },
+  {
     "version": "1.24.0",
     "date": "2026-12-08",
     "changes": [

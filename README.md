@@ -13,7 +13,7 @@ A personal book database web application for tracking books, authors, series, an
 - **Owned & Want to Read**: Keep books you don't own yet alongside your library, and flag any book as one you want to read
 - **Dashboard**: View currently reading books at a glance
 - **Recommendations**: Get suggestions for series continuations, recent additions, and random picks from your library
-- **Statistics**: Charts and summaries in tabs: an overview, then reading, your library, authors and spending
+- **Statistics**: Charts and summaries in tabs: an overview, then reading (including pages read and time listened per day and month, from the progress log), your library, authors and spending
 - **Search**: Find books, authors, and series quickly
 - **Price Watch**: Track Amazon Kindle book prices and get a [Pushover](https://pushover.net/) notification when the price drops
 - **Series Monitoring**: Opt a series in to weekly checks and get notified when a new book is released
@@ -67,7 +67,7 @@ book-database/
 ├── app.py              # Flask app factory; registers blueprints, starts background schedulers
 ├── models.py           # SQLAlchemy ORM models
 ├── database.py         # Database initialization, migrations, and seed data
-├── scrapers.py         # Amazon/Goodreads/Kobo page reading (book data, prices, series counts)
+├── scrapers.py         # Amazon/Goodreads/Kobo/Audible page reading (book data, prices, series counts)
 ├── capture.py          # Adding books from pages captured in the browser
 ├── notifications.py    # Pushover notification helper
 ├── price_watch.py      # Daily background price check + "Check Prices Now", one at a time
@@ -75,6 +75,7 @@ book-database/
 ├── release_reminders.py # Hourly check for pre-orders and awaited books coming out, with a notification on the day
 ├── background_scan.py  # The System page scans (series counts, author info): thread, progress, pause/stop
 ├── stats.py            # Figures for the statistics page tabs and the dashboard's year tab
+├── reading_log.py      # How far each progress update moved on, and what was read each day (Journal, statistics)
 ├── utils.py            # Shared helpers (URL cleaning, validation, parsing, which hosts and addresses are allowed)
 ├── template_helpers.py # Template filters and globals
 ├── logging_config.py   # Logging setup: stderr plus a rotating file in instance/logs
@@ -177,9 +178,9 @@ Until it's out, a pre-order isn't offered under From the Pile on Recommendations
 
 ## Adding Books From the Browser
 
-You can add the Goodreads, Amazon or Kobo book page you're looking at straight to the app: from a browser extension in Chrome, Vivaldi, Edge, Brave or any other Chromium browser, or from a Shortcut in Safari's Share menu on iPhone, iPad or Mac. Either way you pick **Owned** or **Not Owned**, and the Add Book form opens filled in from the page for you to review and save. Nothing is saved until you press Save.
+You can add the Goodreads, Amazon, Kobo or Audible book page you're looking at straight to the app: from a browser extension in Chrome, Vivaldi, Edge, Brave or any other Chromium browser, or from a Shortcut in Safari's Share menu on iPhone, iPad or Mac. Either way you pick **Owned** or **Not Owned**, and the Add Book form opens filled in from the page for you to review and save. Nothing is saved until you press Save.
 
-The app reads your browser's copy of the page rather than downloading its own, so sites that block automated requests don't get in the way, and Kobo works even though the app can't fetch from it. Genres on the page are only applied if they're already tags; any others are listed under the tag picker with a button to add them. The page's price fills in Cost (the list price, if the page shows a sale), and a book that isn't out yet gets its release date.
+The app reads your browser's copy of the page rather than downloading its own, so sites that block automated requests don't get in the way, and Kobo and Audible work even though the app can't fetch from them. An audiobook's length fills in its Audiobook Length, and its narrator and publisher aren't taken for authors. Genres on the page are only applied if they're already tags; any others are listed under the tag picker with a button to add them. The page's price fills in Cost (the list price, if the page shows a sale), and a book that isn't out yet gets its release date.
 
 Both need the device to reach the app: on your home network that's automatic, and away from home it needs a VPN back to it (Tailscale, or your router's VPN).
 
@@ -193,7 +194,7 @@ The extension lives in `browser-extension/` and is installed straight from that 
 4. Pin the **Book Database** button to the toolbar: click the extensions (puzzle piece) icon and pin it. In Vivaldi, right-click the toolbar and use **Edit** → **Customize Toolbar** if it doesn't appear.
 5. Open the extension's settings (on its card on the extensions page, **Details** → **Extension options**, or **Settings** in its popup). Enter the address you open the app at, including the port - for example `http://192.168.1.20:5001` - and click **Save and Test Connection**. The browser asks for permission to contact that address; allow it. You should see *Connected to Book Database* with the app's version.
 
-To use it, open a book's page on Goodreads, Amazon or Kobo and click the toolbar button. The popup shows the book it found (and warns if it looks like something already in your library); click **Add as Owned** or **Add as Not Owned**.
+To use it, open a book's page on Goodreads, Amazon, Kobo or Audible and click the toolbar button. The popup shows the book it found (and warns if it looks like something already in your library); click **Add as Owned** or **Add as Not Owned**.
 
 To update after pulling new code, click the reload icon on the extension's card on the extensions page. If you move the repository folder, remove the extension and load it again from the new location.
 
@@ -378,7 +379,7 @@ Beyond the names and titles above, it doesn't record what's typed into forms, no
 
 ## Tests
 
-The page parsers are tested against saved copies of real Goodreads, Amazon and Kobo pages in `tests/fixtures/pages/`. Run them from the repository root:
+The page parsers are tested against saved copies of real Goodreads, Amazon, Kobo and Audible pages in `tests/fixtures/pages/`. Run them from the repository root:
 
 ```bash
 python -m unittest discover tests
