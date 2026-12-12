@@ -359,12 +359,15 @@ class Book(db.Model):
     def bundle_ranges(self):
         """Where each book in this bundle sits in it, in order. Only books with
         a start are placed; none are without the bundle's page count (or, for
-        an audiobook bundle, its length)."""
+        an audiobook bundle, its length), and none that start past the end
+        (the book form refuses that, but it's left out rather than given no
+        pages)."""
         total = self.bundle_total
         if not total:
             return []
         starts = sorted(((self.bundle_start_of(c), c) for c in self.bundle_children
-                         if self.bundle_start_of(c) is not None), key=lambda pair: pair[0])
+                         if self.bundle_start_of(c) is not None and self.bundle_start_of(c) <= total),
+                        key=lambda pair: pair[0])
         return [BundleRange(child, start, starts[i + 1][0] - 1 if i + 1 < len(starts) else total)
                 for i, (start, child) in enumerate(starts)]
 
@@ -376,7 +379,7 @@ class Book(db.Model):
     def bundle_progress_unit(self):
         """The unit the next update on this bundle is entered in."""
         latest = self.latest_bundle_progress
-        return latest.unit if latest else self.default_progress_unit
+        return self.unit_for(latest.unit) if latest else self.default_progress_unit
 
     @property
     def bundle_position(self):
@@ -440,6 +443,15 @@ class Book(db.Model):
             return 'page'
         return 'percent'
 
+    def unit_for(self, unit):
+        """`unit` (the last update's, carried on to the next) if this book can
+        still be logged in it, otherwise its usual unit: time needs a length,
+        and a book in time isn't logged by page. A length can be added or
+        removed after updates have been logged."""
+        if (unit in TIME_UNITS and not self.in_time) or (unit == 'page' and self.in_time):
+            return self.default_progress_unit
+        return unit
+
     @property
     def author_names(self):
         return ', '.join([a.name for a in self.authors])
@@ -470,7 +482,7 @@ class Read(db.Model):
         """The unit the next update is entered in: the same as the last one,
         or the book's usual one for a first update."""
         latest = self.latest_progress
-        return latest.unit if latest else self.book.default_progress_unit
+        return self.book.unit_for(latest.unit) if latest else self.book.default_progress_unit
 
 
 class BundleRange:
@@ -548,11 +560,11 @@ class ReadingProgress(db.Model):
     def position_page(self):
         """The page this entry puts you at, as a number that can fall between
         pages (a percentage of the page count); None without a page count, or
-        in an audiobook measured in time (its page count is the print
+        in an audiobook, with a length or without (its page count is the print
         edition's, and listening isn't pages read)."""
         if self.unit == 'page':
             return self.value
-        if self.unit in TIME_UNITS or self.book.in_time:
+        if self.unit in TIME_UNITS or self.book.is_audiobook:
             return None
         pages = self.book.page_count
         return self.value / 100 * pages if pages else None

@@ -21,9 +21,10 @@ MONTH = re.compile(r'(\d{4})-(\d{2})')
 
 
 def month_start(text):
-    """The first moment of the month named YYYY-MM, or of this month."""
+    """The first moment of the month named YYYY-MM, or of this month. Up to
+    9998, so the month after it is still a date."""
     match = MONTH.fullmatch(text or '')
-    if match and 1900 <= int(match[1]) and 1 <= int(match[2]) <= 12:
+    if match and 1900 <= int(match[1]) <= 9998 and 1 <= int(match[2]) <= 12:
         return datetime(int(match[1]), int(match[2]), 1)
     today = date.today()
     return datetime(today.year, today.month, 1)

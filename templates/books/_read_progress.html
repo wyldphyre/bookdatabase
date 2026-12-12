@@ -51,7 +51,8 @@
           hx-target="#read-progress-{{ read.id }}" hx-swap="outerHTML"{% endif %}>
         <input type="hidden" name="read_id" value="{{ read.id }}">
         <input type="hidden" name="unit" value="{{ unit }}">
-        {% if source == 'dashboard' %}<input type="hidden" name="source" value="dashboard">{% endif %}
+        {% if source == 'dashboard' %}<input type="hidden" name="source" value="dashboard">
+        {% elif bundle %}<input type="hidden" name="back_book" value="{{ book.id }}">{% endif %}
         {{ quick_box(unit, target, latest) }}
         <button type="submit" class="btn-compact">Log</button>
     </form>

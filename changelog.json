@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.29.2",
+    "date": "2026-12-12",
+    "changes": [
+      "A read that starts with a time of day can finish later that same day without one: it was refused as finishing before it started",
+      "Days to finish (average, median and the book page's) counts calendar days, so a read from one evening to the next morning is a day, not none",
+      "A bundle's page count or length can't be set to end before its last book starts, which crashed the dashboard and the bundle's page",
+      "Removing an audiobook's length after logging time no longer breaks its page and the dashboard: the next update asks for a percentage",
+      "A back-dated update on a bundle no longer offers to finish a book whose read started after it, which saved a finish before the start",
+      "Logging progress from the page of a book in a bundle comes back to that book's page, not the bundle's",
+      "An audiobook without a length doesn't count its updates as pages read in the Journal and statistics",
+      "Audible links lose their tracking clutter, as Kobo and Goodreads links do; odd digits like ² in a number box are refused rather than causing an error"
+    ]
+  },
+  {
     "version": "1.29.1",
     "date": "2026-12-12",
     "changes": [
