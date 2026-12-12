@@ -9,8 +9,8 @@ from sqlalchemy.orm import joinedload, subqueryload
 from models import (db, Book, Author, Read, ReadingProgress, ReadingQueue, BookFormat, Tag, Series,
                     SeriesRelease, PriceWatch, book_tags, NOT_SPECIFIED_FORMAT, READ_STATUSES,
                     PROGRESS_UNITS, TIME_UNITS)
-from utils import (allowed_file, cover_file_path, form_link, format_duration, parse_date, parse_date_time,
-                   parse_duration, parse_float, parse_id_list, validate_rating,
+from utils import (allowed_file, cover_file_path, days_between, finishes_before, form_link, format_duration,
+                   parse_date, parse_date_time, parse_duration, parse_float, parse_id_list, validate_rating,
                    fetch_cover_image,
                    cover_image_extension, NotACoverImageError,
                    clean_external_url, generate_thumbnail, delete_thumbnail,
@@ -233,7 +233,7 @@ def _reading_history(book):
     entries = list(reversed(numbered[:len(dated)])) + numbered[len(dated):]
 
     completed = [r for r, _ in pairs if r.status == 'Completed']
-    durations = [(r.finish_date - r.start_date).days
+    durations = [days_between(r.start_date, r.finish_date)
                  for r in completed if r.start_date and r.finish_date]
     starts = [r.start_date for r, _ in pairs if r.start_date]
     finishes = [r.finish_date for r in completed if r.finish_date]
@@ -344,7 +344,7 @@ def book_new():
 def book_bundle_child_search():
     q = request.args.get('q', '').strip()
     exclude_str = request.args.get('exclude', '')
-    exclude_ids = set(int(x) for x in exclude_str.split(',') if x.strip().isdigit())
+    exclude_ids = set(int(x) for x in exclude_str.split(',') if x.strip().isdecimal())
     bundle_id = request.args.get('bundle_id', type=int)
     if bundle_id:
         exclude_ids.add(bundle_id)
@@ -559,6 +559,17 @@ def save_book(book):
                 errors.append('An audiobook length is whole hours and minutes, more than 0')
         else:
             book.audio_minutes = None
+        # A bundle can't end before the last of its books starts: that book
+        # would have no pages (or minutes) at all
+        if not is_new and book.bundle_children:
+            last_page = max((c.bundle_start_page or 0 for c in book.bundle_children), default=0)
+            if book.page_count and book.page_count < last_page:
+                errors.append(f'A book in this bundle starts on page {last_page}, after the last page. '
+                              'Change its start page first, or check the page count')
+            starts = [c.bundle_start_minute for c in book.bundle_children if c.bundle_start_minute is not None]
+            if book.audio_minutes and starts and book.audio_minutes <= max(starts):
+                errors.append(f'A book in this bundle starts at {format_duration(max(starts))}, after the end. '
+                              'Change its start time first, or check the length')
         book.format_id = format_id
         book.series_id = request.form.get('series_id', type=int) or None
         book.series = db.session.get(Series, book.series_id) if book.series_id else None
@@ -838,7 +849,7 @@ def read_add(book_id):
 
     start_date = parse_date_time(request.form.get('start_date'), request.form.get('start_date_time'))
     finish_date = parse_date_time(request.form.get('finish_date'), request.form.get('finish_date_time'))
-    if start_date and finish_date and finish_date < start_date:
+    if finishes_before(start_date, finish_date):
         flash('Finish date cannot be before the start date', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
 
@@ -878,7 +889,7 @@ def read_update(id):
                                  keep=read.start_date)
     finish_date = parse_date_time(request.form.get('finish_date'), request.form.get('finish_date_time'),
                                   keep=read.finish_date)
-    if start_date and finish_date and finish_date < start_date:
+    if finishes_before(start_date, finish_date):
         flash('Finish date cannot be before the start date', 'error')
         return redirect(url_for('books.book_detail', id=read.book_id, tab=tab))
 
@@ -1118,10 +1129,14 @@ def _bundle_progress_add(bundle):
     match and the update saved.
 
     From a dashboard card (one of the bundle's books being read) it all
-    happens in the card; `read_id` is that card's read."""
+    happens in the card; `read_id` is that card's read. From one of its
+    books' pages (`back_book`), it goes back to that page."""
     from_dashboard = request.form.get('source') == 'dashboard'
     htmx = bool(request.headers.get('HX-Request'))
-    back = url_for('books.dashboard') if from_dashboard else _progress_back(bundle.id)
+    back_book = request.form.get('back_book', type=int)
+    if back_book not in {child.id for child in bundle.bundle_children}:
+        back_book = None
+    back = url_for('books.dashboard') if from_dashboard else _progress_back(back_book or bundle.id)
     card_read = db.session.get(Read, request.form.get('read_id', type=int) or 0) if from_dashboard else None
     if card_read is not None and card_read.status != 'Reading':
         card_read = None

@@ -12,7 +12,7 @@ from sqlalchemy.orm import aliased
 from models import (db, Book, Author, AuthorGender, BookFormat, Read, Series, Tag,
                     RATING_LABELS, author_tags, book_authors, book_tags, series_tags)
 from reading_log import empty_totals, first_logged, totals_by_day
-from utils import format_duration
+from utils import days_between, format_duration
 
 
 def year_window(year, days_elapsed=None):
@@ -96,7 +96,7 @@ def year_reading_stats(year, days_elapsed=None, include_books=False):
              .all())
     # The median as well: a book put down and finished years later drags the
     # average up, but not the median
-    days = [(f - s).days for s, f in spans]
+    days = [days_between(s, f) for s, f in spans]
     avg_days = sum(days) / len(days) if days else None
     median_days = median(days) if days else None
 
@@ -406,7 +406,7 @@ def reading_stats(now=None):
     with_dates = (db.session.query(Read.start_date, Read.finish_date)
                   .filter(Read.status == 'Completed',
                           Read.start_date.isnot(None), Read.finish_date.isnot(None)).all())
-    days = [(finish - start).days for start, finish in with_dates]
+    days = [days_between(start, finish) for start, finish in with_dates]
     avg_days = sum(days) / len(days) if days else 0
     median_days = median(days) if days else None  # a few reads over years can't move it
 

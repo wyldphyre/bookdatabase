@@ -70,8 +70,8 @@ def system_monitored_series():
 
     Only ids rendered in the form ("shown") are candidates, so a series that
     started being monitored after the page loaded isn't switched off by it."""
-    shown = {int(i) for i in request.form.getlist('shown') if i.isdigit()}
-    keep = {int(i) for i in request.form.getlist('keep') if i.isdigit()}
+    shown = {int(i) for i in request.form.getlist('shown') if i.isdecimal()}
+    keep = {int(i) for i in request.form.getlist('keep') if i.isdecimal()}
     to_stop = Series.query.filter(Series.id.in_(shown - keep), Series.monitored.is_(True)).all()
     for series in to_stop:
         series.monitored = False

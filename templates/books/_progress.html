@@ -39,7 +39,8 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
 {% macro quick_box(unit, target, latest) %}
 {% if unit in ('time', 'left') %}
 {% set done = latest.minutes if latest and latest.minutes is not none else 0 %}
-{{ duration_boxes(none, target.title, placeholder=(target.audio_minutes - done if unit == 'left' else done),
+{{ duration_boxes(none, target.title,
+                  placeholder=((target.audio_minutes or 0) - done if unit == 'left' else done),
                   left=unit == 'left') }}
 {% else %}
 {% if unit == 'page' %}<span class="progress-unit">p.</span>{% endif %}
@@ -190,7 +191,7 @@ p. {{ entry.page }}{% if book.page_count %} of {{ book.page_count }} <span class
 {% endif %}
 <input type="hidden" name="unit" value="{{ fields.unit }}">
 <input type="hidden" name="logged_at" value="{{ fields.logged_at.strftime('%Y-%m-%dT%H:%M') }}">
-{% for name in ('note', 'page_count', 'source', 'read_id', 'tab', 'journal', 'book_id') %}
+{% for name in ('note', 'page_count', 'source', 'read_id', 'tab', 'journal', 'book_id', 'back_book') %}
 {% if form.get(name) %}<input type="hidden" name="{{ name }}" value="{{ form.get(name) }}">{% endif %}
 {% endfor %}
 {% endmacro %}

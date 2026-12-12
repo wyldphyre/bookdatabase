@@ -15,6 +15,8 @@ question.
 """
 from datetime import datetime
 
+from utils import finishes_before
+
 
 class Question:
     """Something to ask before saving an update on a bundle.
@@ -53,7 +55,8 @@ def questions(bundle, position, unit, logged_at):
     Nothing is asked while going backwards (a book being read starts after
     the new position), and nothing about a book finished since the previous
     update: you may have marked it complete before reaching its last page,
-    with an afterword or preview chapters still to come."""
+    with an afterword or preview chapters still to come. Nor whether you've
+    finished a book in an update dated before its read began."""
     ranges = bundle.bundle_ranges
     if not ranges or position is None:
         return []
@@ -69,8 +72,11 @@ def questions(bundle, position, unit, logged_at):
     def finished_lately(child):
         return since is not None and any(r.finish_date and r.finish_date >= since for r in child.reads)
 
+    # Not for an update dated before the read began (logging a missed one
+    # late): it would save a finish before the start
     asked = [Question('complete', place.child, True, read=read)
-             for place, read in reading if position >= place.last]
+             for place, read in reading
+             if position >= place.last and not finishes_before(read.start_date, logged_at)]
 
     current = next((place for place in ranges if place.contains(position)), None)
     if before_position is not None:

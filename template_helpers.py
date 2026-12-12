@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from flask import url_for
 
-from utils import THUMB_SUBFOLDER, format_duration, http_url, is_plain_file_name
+from utils import THUMB_SUBFOLDER, days_between, format_duration, http_url, is_plain_file_name
 
 
 def register_template_helpers(app, app_version):
@@ -53,14 +53,10 @@ def register_template_helpers(app, app_version):
 
     @app.template_filter('days_between')
     def days_between_filter(start_date, end_date):
-        """Calculate days between two dates."""
+        """Calendar days between two dates (see utils.days_between)."""
         if not start_date or not end_date:
             return None
-        if hasattr(start_date, 'date'):
-            start_date = start_date.date()
-        if hasattr(end_date, 'date'):
-            end_date = end_date.date()
-        return (end_date - start_date).days
+        return days_between(start_date, end_date)
 
     @app.template_filter('safe_href')
     def safe_href_filter(url):

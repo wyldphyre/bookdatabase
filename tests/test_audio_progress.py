@@ -41,9 +41,9 @@ class AudioTestCase(unittest.TestCase):
         db.engine.dispose()
         self.ctx.pop()
 
-    def add_book(self, title='Heaven', audio_minutes=LENGTH, page_count=200, reading=True, **fields):
-        book = Book(title=title, format_id=self.audio.id, audio_minutes=audio_minutes, page_count=page_count,
-                    owned=True, **fields)
+    def add_book(self, title='Heaven', audio_minutes=LENGTH, page_count=200, reading=True, format_id=None, **fields):
+        book = Book(title=title, format_id=format_id or self.audio.id, audio_minutes=audio_minutes,
+                    page_count=page_count, owned=True, **fields)
         db.session.add(book)
         db.session.commit()
         if reading:
@@ -91,11 +91,15 @@ class PositionTest(AudioTestCase):
         self.assertEqual(entry.minutes, LENGTH / 2)
         self.assertIsNone(entry.page)
 
-    def test_without_a_length_its_pages_as_before(self):
+    def test_without_a_length_no_pages_either(self):
+        # Its page count is the print edition's: listening isn't pages read,
+        # so the Journal and statistics leave the update unmeasured
         book = self.add_book('No length', audio_minutes=None)
         entry = self.entry('percent', 50, book=book)
         self.assertIsNone(entry.minutes)
-        self.assertEqual(entry.page, 100)
+        self.assertIsNone(entry.page)
+        ebook = self.add_book('An ebook', audio_minutes=None, format_id=self.kindle.id)
+        self.assertEqual(self.entry('percent', 50, book=ebook).page, 100)
 
     def test_audiobooks_start_in_time(self):
         self.assertEqual(self.book.default_progress_unit, 'time')

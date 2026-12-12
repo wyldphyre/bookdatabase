@@ -7,7 +7,7 @@ import socket
 import logging
 import ipaddress
 import threading
-from datetime import datetime
+from datetime import datetime, time
 from urllib.parse import urlparse, urljoin
 
 logger = logging.getLogger(__name__)
@@ -179,7 +179,7 @@ def parse_duration(hours_text, minutes_text):
     for text, size in ((hours_text, 60), (minutes_text, 1)):
         if not text:
             continue
-        if not text.isdigit():
+        if not text.isdecimal():
             return None
         total += int(text) * size
     return total
@@ -206,10 +206,28 @@ def parse_date_time(date_str, time_str, keep=None):
     return moment
 
 
+def days_between(start, finish):
+    """Calendar days from one date to another, ignoring times of day: a read
+    from 20:30 one evening to the next morning took a day, not none."""
+    as_day = lambda value: value.date() if hasattr(value, 'date') else value
+    return (as_day(finish) - as_day(start)).days
+
+
+def finishes_before(start, finish):
+    """Whether a read's finish comes before its start. Midnight means no
+    time of day, so when either has none only the days are compared: a read
+    started at 20:30 can finish that same day without a time."""
+    if start is None or finish is None:
+        return False
+    if start.time() == time() or finish.time() == time():
+        return finish.date() < start.date()
+    return finish < start
+
+
 def parse_id_list(text):
     """The ids in a comma-separated list ("3,17, 42"), skipping anything that
     isn't one."""
-    return [int(x) for x in (text or '').split(',') if x.strip().isdigit()]
+    return [int(x) for x in (text or '').split(',') if x.strip().isdecimal()]
 
 
 def parse_float(value):
@@ -292,11 +310,12 @@ def amazon_asin(url):
 
 
 def clean_external_url(url):
-    """Strip tracking/search cruft from Goodreads, Amazon, StoryGraph and Kobo URLs.
+    """Strip tracking/search cruft from Goodreads, Amazon, StoryGraph, Kobo and
+    Audible URLs.
 
     Amazon links are canonicalized to a bare https://domain/dp/ASIN form.
-    Goodreads/StoryGraph/Kobo links keep their path (it's a meaningful id, not
-    tracking) but lose the query string and fragment.
+    Goodreads/StoryGraph/Kobo/Audible links keep their path (it's a
+    meaningful id, not tracking) but lose the query string and fragment.
     Unrecognized domains are returned unchanged.
     """
     if not url:
@@ -317,7 +336,7 @@ def clean_external_url(url):
             return f'{parsed.scheme}://{parsed.netloc}/dp/{asin}'
         return parsed._replace(query='', fragment='').geturl()
 
-    if 'goodreads.com' in host or 'thestorygraph.com' in host or 'kobo.com' in host:
+    if any(site in host for site in ('goodreads.com', 'thestorygraph.com', 'kobo.com', 'audible.')):
         return parsed._replace(query='', fragment='').geturl()
 
     return url

@@ -16,7 +16,7 @@
             {% if form.get('journal') %}
             <a href="{{ url_for('journal.journal', month=form.get('journal')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
             {% else %}
-            <a href="{{ url_for('books.book_detail', id=bundle.id, tab=form.get('tab')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
+            <a href="{{ url_for('books.book_detail', id=form.get('back_book') or bundle.id, tab=form.get('tab')) }}" role="button" class="btn-compact outline secondary">Cancel</a>
             {% endif %}
         </div>
     </form>
