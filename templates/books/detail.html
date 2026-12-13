@@ -226,7 +226,7 @@
             {% else %}
             <form method="post" action="{{ url_for('books.read_add', book_id=book.id) }}">
                 <input type="hidden" name="status" value="Reading">
-                <input type="hidden" name="start_date" value="{{ today }}">
+                <input type="hidden" name="start_now" value="1">
                 <button type="submit">Start Reading</button>
             </form>
             {% endif %}

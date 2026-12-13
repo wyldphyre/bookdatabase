@@ -64,8 +64,8 @@
         {% elif not book.is_unreleased and not book.bundle_children %}
         <form method="post" action="{{ url_for('books.read_add', book_id=book.id) }}">
             <input type="hidden" name="status" value="Reading">
-            <input type="hidden" name="start_date" value="{{ today.isoformat() }}">
-            <button type="submit" class="btn-compact outline secondary" title="Start a read from today">Start Reading</button>
+            <input type="hidden" name="start_now" value="1">
+            <button type="submit" class="btn-compact outline secondary" title="Start a read now">Start Reading</button>
         </form>
         {% endif %}
     </li>

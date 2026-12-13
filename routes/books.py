@@ -282,7 +282,7 @@ def book_detail(id):
 
     price_watch = PriceWatch.query.filter_by(asin=book.amazon_asin).first() if book.amazon_asin else None
 
-    return render_template('books/detail.html', book=book, today=date.today().isoformat(), now=datetime.now(),
+    return render_template('books/detail.html', book=book, now=datetime.now(),
                             price_watch=price_watch,
                             series_books=series_books, similar_books=similar_books,
                             read_entries=read_entries, read_stats=read_stats)
@@ -847,7 +847,12 @@ def read_add(book_id):
         flash('This book already has an active read', 'error')
         return redirect(url_for('books.book_detail', id=book_id, tab=tab))
 
-    start_date = parse_date_time(request.form.get('start_date'), request.form.get('start_date_time'))
+    # The Start Reading buttons start it now, to the minute, as Mark Complete
+    # finishes it (the time is taken here, not when the page was drawn)
+    if request.form.get('start_now') == '1':
+        start_date = datetime.now().replace(second=0, microsecond=0)
+    else:
+        start_date = parse_date_time(request.form.get('start_date'), request.form.get('start_date_time'))
     finish_date = parse_date_time(request.form.get('finish_date'), request.form.get('finish_date_time'))
     if finishes_before(start_date, finish_date):
         flash('Finish date cannot be before the start date', 'error')
@@ -1102,7 +1107,7 @@ def progress_add(book_id):
         book.page_count = page_count
     started = read is None
     if started:
-        read = Read(book=book, status='Reading', start_date=start_of_day(fields['logged_at']))
+        read = Read(book=book, status='Reading', start_date=fields['logged_at'])
         db.session.add(read)
         _read_started(book)
     entry = ReadingProgress(read=read, **fields)
@@ -1179,7 +1184,7 @@ def _bundle_progress_add(bundle):
                                 finish_date=fields['logged_at']))
             changed.append(f'read {child.title}')
         else:
-            db.session.add(Read(book=child, status='Reading', start_date=start_of_day(fields['logged_at'])))
+            db.session.add(Read(book=child, status='Reading', start_date=fields['logged_at']))
             _read_started(child)
             changed.append(f'started {child.title}')
     db.session.commit()

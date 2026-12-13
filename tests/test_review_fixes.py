@@ -117,6 +117,28 @@ class SameDayFinishTest(ReviewTestCase):
         self.assertFalse(finishes_before(None, datetime(2026, 12, 1)))
 
 
+class StartReadingTimeTest(ReviewTestCase):
+    def test_the_button_starts_it_now(self):
+        book = self.book()
+        page = self.client.get(f'/books/{book.id}').get_data(as_text=True)
+        self.assertIn('<input type="hidden" name="start_now" value="1">', page)
+        before = datetime.now().replace(second=0, microsecond=0)
+        self.client.post(f'/books/{book.id}/reads', data={'status': 'Reading', 'start_now': '1'})
+        start = Read.query.one().start_date
+        self.assertTrue(before <= start <= datetime.now())
+        self.assertEqual((start.second, start.microsecond), (0, 0))
+
+    def test_starting_the_next_book_in_a_bundle(self):
+        bundle, first, second = self.bundle()
+        db.session.add(Read(book=first, status='Reading', start_date=TODAY - timedelta(days=3)))
+        db.session.commit()
+        when = (NOW - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M')
+        self.client.post(f'/books/{bundle.id}/progress', data={
+            'unit': 'percent', 'value': '65', 'logged_at': when, 'confirmed': '1',
+            f'complete-{first.id}': '1', f'start-{second.id}': '1'})
+        self.assertEqual(second.active_read.start_date, datetime.strptime(when, '%Y-%m-%dT%H:%M'))
+
+
 class DaysToFinishTest(ReviewTestCase):
     def test_calendar_days_whatever_the_times(self):
         self.assertEqual(days_between(datetime(2026, 12, 1, 20, 30), datetime(2026, 12, 3)), 2)
