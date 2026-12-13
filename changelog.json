@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.29.3",
+    "date": "2026-12-13",
+    "changes": [
+      "Start Reading (on a book's page or the dashboard) records the time you started, not just the day, as Mark Complete does for the finish. It's the time you pressed it, even on a page left open overnight",
+      "A read started along with a progress update (Start Reading and Log, or starting the next book in a bundle) starts at the update's time"
+    ]
+  },
+  {
     "version": "1.29.2",
     "date": "2026-12-12",
     "changes": [

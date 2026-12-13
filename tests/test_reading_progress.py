@@ -168,7 +168,7 @@ class LoggingTest(ProgressTestCase):
         when = (NOW - timedelta(days=1)).replace(hour=21, minute=5, second=0, microsecond=0)
         self.log(book, 10, unit='percent', start='1', logged_at=when.strftime('%Y-%m-%dT%H:%M'))
         read = db.session.get(Book, book.id).active_read
-        self.assertEqual(read.start_date, when.replace(hour=0, minute=0))
+        self.assertEqual(read.start_date, when)                # at the update's time
         self.assertEqual([e.read_id for e in self.entries()], [read.id])
         self.assertFalse(db.session.get(Book, book.id).want_to_read)
         self.assertEqual(ReadingQueue.query.count(), 0)
