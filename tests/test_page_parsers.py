@@ -112,6 +112,38 @@ class AmazonPhonePageTest(unittest.TestCase):
         self.assertNotIn('series_name', data)
 
 
+class AmazonBuyBoxPriceTest(unittest.TestCase):
+    """The price is the book's own, never one from elsewhere on the page.
+
+    In December 2026 Amazon's desktop pages turned the price-to-pay label from
+    an id into a class and left the .a-offscreen beside it empty. Every buy box
+    selector missed, a page-wide fallback took the first book in the
+    "customers also bought" carousel instead, and the price watch announced a
+    drop for most watched books at once ($8.43 -> $1.46 here)."""
+
+    URL = 'https://www.amazon.com.au/dp/B0GSZ3VC6G'
+
+    def page(self):
+        with gzip.open(os.path.join(FIXTURES, 'amazon-silk-and-spells-kindle.html.gz'), 'rt', encoding='utf-8') as f:
+            return BeautifulSoup(f.read(), 'html.parser')
+
+    def test_kindle_price_from_the_buy_box(self):
+        data = parse_amazon(self.page(), self.URL)
+        self.assertEqual(data['title'], 'Silk & Spells: A Slice of Life Fantasy Adventure')
+        self.assertEqual(data['detected_format'], 'Kindle')
+        self.assertEqual((data['price'], data['currency']), (8.43, '$'))
+
+    def test_no_price_rather_than_another_books(self):
+        # Should the buy box change again, report no price (a failed check the
+        # price watch shows) rather than a carousel's
+        soup = self.page()
+        for el in soup.select('#buybox'):
+            el.decompose()
+        data = parse_amazon(soup, self.URL)
+        self.assertTrue(soup.select('.a-price .a-offscreen'))
+        self.assertNotIn('price', data)
+
+
 class AmazonTitleAndFormatTest(unittest.TestCase):
     """Small hand-made pages for title clean-up and format precedence."""
 
@@ -280,7 +312,9 @@ class PreorderPageTest(unittest.TestCase):
         self.assertEqual(data['title'], 'Tales from the Territory')
         self.assertEqual(data['release_date'], '2026-12-01')
         self.assertEqual(data['detected_format'], 'Kindle')
-        self.assertEqual(data['price'], 9.99)
+        # The buy box's price, not the $9.99 of the first book in the
+        # "customers also bought" carousel further down
+        self.assertEqual(data['price'], 14.99)
         self.assertEqual((data['series_name'], data['series_number']), ('Legends & Lattes', 4.0))
 
     def test_kobo_preorder(self):

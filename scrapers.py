@@ -405,13 +405,12 @@ def parse_amazon(soup, url):
                 data['detected_format'] = name
                 break
 
-    # Price - read it from the Kindle format swatch button itself
-    # ("Kindle AUD 0.00 or AUD 7.24 to buy"). This is the one element that's
-    # unambiguous about which price belongs to the plain Kindle edition - the
-    # page often also shows an unrelated bundle/promo price elsewhere (e.g. an
-    # Audible add-on deal) that a generic price selector would pick up instead.
-    # When there's a Kindle Unlimited "or X to buy" pairing, the buy price is
-    # always the last price-like value in the swatch text.
+    # Price - on layouts whose format swatches carry prices, read it from the
+    # Kindle swatch button itself ("Kindle AUD 0.00 or AUD 7.24 to buy"). That
+    # is unambiguous about which price belongs to the plain Kindle edition -
+    # the page often also shows an unrelated bundle/promo price elsewhere (e.g.
+    # an Audible add-on deal). When there's a Kindle Unlimited "or X to buy"
+    # pairing, the buy price is always the last price-like value in the swatch.
     #
     # Selectors are tried one at a time, most specific first: a single
     # comma-joined select returns matches in page order, which would let a
@@ -429,13 +428,22 @@ def parse_amazon(soup, url):
                 break
 
     if not price_text:
-        # An element can be an empty placeholder on current layouts, so take
-        # the first that actually holds a price.
-        for selector in ('#apex-pricetopay-accessibility-label',
+        # Otherwise the buy box. Only ever the buy box: a page-wide price
+        # selector once caught the first book in the "customers also bought"
+        # carousel when Amazon renamed the buy box's price label, and the
+        # price watch announced a drop for every watched book at once. With no
+        # price found the watch reports a failed check instead.
+        #
+        # An element can be an empty placeholder on current layouts (the
+        # .a-offscreen beside the price-to-pay label, for one), so take the
+        # first that actually holds a price.
+        for selector in ('#Kibbo-KINDLE_ALC-Desktop .apex-pricetopay-accessibility-label',  # Kindle buy box
+                         '#buybox .apex-pricetopay-accessibility-label',  # and a Kindle pre-order's
+                         '#apex-pricetopay-accessibility-label',
+                         '#corePriceDisplay_desktop_feature_div .apex-pricetopay-accessibility-label',
                          '#corePriceDisplay_desktop_feature_div .a-price .a-offscreen',
                          '#kindle-price',
-                         '.kindle-price',
-                         '.a-price .a-offscreen'):
+                         '.kindle-price'):
             price_text = next((t for t in (el.get_text(strip=True) for el in soup.select(selector))
                                if re.search(r'\d', t)), None)
             if price_text:
