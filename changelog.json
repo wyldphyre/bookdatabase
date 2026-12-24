@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.29.5",
+    "date": "2026-12-24",
+    "changes": [
+      "Update Pillow to 13.0.0, which fixes a batch of flaws in decoding crafted images. Several are reachable through the JPEG, PNG, GIF and WebP covers the app does decode: a JPEG carrying MPO frames could corrupt memory (Pillow opens it as MPO even when only JPEG is allowed), shrinking certain JPEGs for a thumbnail could overflow a buffer, and a GIF or animated PNG of a few dozen bytes could use gigabytes of memory or pin the CPU. This raises the minimum Python to 3.11; the Docker image already runs 3.12, but a local virtualenv on 3.10 will need rebuilding on a newer Python",
+      "Update Werkzeug to 3.1.9, which stops a request for a Windows device name such as NUL: from hanging. It only affects the app when Python runs directly on Windows, not in the Docker image",
+      "Update requests to 2.34.2, which fixes a temporary-file flaw in a helper function the app doesn't call"
+    ]
+  },
+  {
     "version": "1.29.4",
     "date": "2026-12-22",
     "changes": [
