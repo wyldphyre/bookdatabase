@@ -40,7 +40,7 @@ To update one, download that file from the new version's package (for example `h
 
 ## Setup
 
-Needs **Python 3.10 or newer** - Pillow 12, which the cover thumbnails use, dropped 3.9. The Docker image is built on 3.12.
+Needs **Python 3.11 or newer** - Pillow 13, which the cover thumbnails use, dropped 3.10. The Docker image is built on 3.12.
 
 1. Create a virtual environment (recommended):
    ```bash
