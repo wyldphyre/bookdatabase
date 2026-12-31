@@ -198,6 +198,11 @@ class Book(db.Model):
     # When you were notified it was out, so each release is announced once.
     # Cleared when the date changes, so a delayed release is announced again.
     release_notified_at = db.Column(db.DateTime)
+    # When it was dismissed from the dashboard's Releases list, which also
+    # stops its release notification. The date itself is kept, for the book's
+    # page and the statistics. Cleared when the date changes, so a new date is
+    # tracked again.
+    release_dismissed_at = db.Column(db.DateTime)
     # For a book in a bundle: the page of the bundle it starts on. It runs to
     # the page before the next book's start, or to the end of the bundle. Its
     # own page_count is its standalone edition's, which seldom matches its

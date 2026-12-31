@@ -2211,6 +2211,14 @@ button.ellipsis-btn:focus {
     flex-shrink: 0;
 }
 
+.release-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
 /* "Monitored" marker on the series list */
 .monitor-chip {
     margin-left: 0.4rem;
