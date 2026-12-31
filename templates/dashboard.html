@@ -56,6 +56,7 @@
                 {% endif %}
             </small>
         </div>
+        <div class="release-actions">
         {% if not book.owned %}
         <form method="post" action="{{ url_for('books.book_mark_owned', id=book.id) }}">
             <button type="submit" class="btn-compact outline secondary"
@@ -68,6 +69,11 @@
             <button type="submit" class="btn-compact outline secondary" title="Start a read now">Start Reading</button>
         </form>
         {% endif %}
+        <form method="post" action="{{ url_for('books.book_dismiss_release', id=book.id) }}">
+            <button type="submit" class="btn-compact outline secondary"
+                    title="Take it off this list{{ ' — no notification when it comes out' if book.is_unreleased }}">Dismiss</button>
+        </form>
+        </div>
     </li>
     {% endfor %}
 </ul>

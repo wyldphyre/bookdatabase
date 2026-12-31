@@ -25,12 +25,13 @@ NOTIFY_WITHIN_DAYS = 7
 
 
 def due_release_books(today):
-    """Released books that haven't been announced, within the window."""
+    """Released books that haven't been announced or dismissed, within the window."""
     return (Book.query
             .filter(Book.release_date.isnot(None),
                     Book.release_date <= today,
                     Book.release_date > today - timedelta(days=NOTIFY_WITHIN_DAYS),
-                    Book.release_notified_at.is_(None))
+                    Book.release_notified_at.is_(None),
+                    Book.release_dismissed_at.is_(None))
             .order_by(Book.release_date, Book.title)
             .all())
 

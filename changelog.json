@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.29.6",
+    "date": "2026-12-31",
+    "changes": [
+      "Each book in the dashboard's Releases list has a Dismiss button, which takes it off the list straight away. The book keeps its release date, for its page and the reading statistics, but one dismissed before it's out isn't announced when it comes out. Giving it a new release date puts it back on the list"
+    ]
+  },
+  {
     "version": "1.29.5",
     "date": "2026-12-24",
     "changes": [

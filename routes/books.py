@@ -37,10 +37,11 @@ def dashboard_releases():
     """The dashboard's Releases list: books that came out in the last
     OUT_NOW_DAYS and still want something doing (bought, or started), newest
     first, then books not out yet (pre-orders and ones you're waiting on),
-    soonest first."""
+    soonest first. A dismissed book isn't listed."""
     today = date.today()
     books = (Book.query.options(subqueryload(Book.authors), subqueryload(Book.bundle_children))
              .filter(Book.release_date.isnot(None),
+                     Book.release_dismissed_at.is_(None),
                      db.or_(Book.release_date > today,
                             db.and_(Book.release_date > today - timedelta(days=OUT_NOW_DAYS),
                                     db.or_(Book.owned.is_(False), ~Book.reads.any()))))
@@ -535,6 +536,7 @@ def save_book(book):
             else:
                 book.release_date = release_date
                 book.release_notified_at = None
+                book.release_dismissed_at = None
 
         # A book that belongs to a bundle is bought and priced as part of its
         # parent, so form.html hides the purchase, price and bundle fields for one
@@ -759,6 +761,19 @@ def book_mark_owned(id):
     flash(f'"{book.title}" marked as owned{" and its price watch removed" if stopped_watching else ""}. '
           f'Fill in what you paid and its format.', 'success')
     return redirect(url_for('books.book_edit', id=id))
+
+
+@books_bp.route('/books/<int:id>/dismiss-release', methods=['POST'], endpoint='book_dismiss_release')
+def book_dismiss_release(id):
+    """Take a book off the dashboard's Releases list, and stop its release
+    notification if it isn't out yet. Its release date stays, as a record;
+    giving it a new date on the edit form puts it back."""
+    book = db.get_or_404(Book, id)
+    book.release_dismissed_at = datetime.now()
+    db.session.commit()
+    logger.info('Dismissed release of book %d %r', id, book.title)
+    flash(f'Dismissed "{book.title}" from Releases', 'success')
+    return redirect(url_for('books.dashboard'))
 
 
 @books_bp.route('/books/<int:id>/want', methods=['POST'], endpoint='book_toggle_want')

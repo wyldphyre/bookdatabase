@@ -170,7 +170,9 @@ Checking is deliberately slow - one series a minute, and each series only revisi
 
 A book that isn't out yet gets a **Not out until** date on its form, which has to be after today when you set it. Tick **Owned** if you've pre-ordered (paid for) it, or leave it unticked for one you're waiting on before deciding whether to buy. Adding a book from a store page fills the date in when the page is for a book that hasn't come out.
 
-Both kinds are listed under **Upcoming Releases** on the dashboard, soonest first, with how long to go. A book you were waiting on stays there, marked **Out now**, for 30 days after it comes out, with a **Bought** button; one not yet out has a **Pre-ordered** button for when you order it. Covers carry a **Pre-order** badge, or the release date for a book you don't own.
+Both kinds are listed under **Releases** on the dashboard, soonest first, with how long to go. A book you were waiting on stays there, marked **Out now**, for 30 days after it comes out, with a **Bought** button; one not yet out has a **Pre-ordered** button for when you order it. Covers carry a **Pre-order** badge, or the release date for a book you don't own.
+
+**Dismiss** takes a book off the list straight away. Its release date stays on the book, for its page and the statistics, but a book dismissed before it's out isn't announced when it comes out. Giving it a new release date on its form puts it back on the list.
 
 On release day you get a Pushover notification, once per book: that your pre-order is out, or that a book you were waiting on is out if you want to buy it, with a link to its store page. A background check looks hourly and notifies from 9am, in the server's time zone (see [Time zone](#time-zone)). If notifications aren't set up, or a send fails, it tries again on the next check for up to a week; the dashboard lists the book either way. Changing a book's release date (a delay) means it's announced again on the new date.
 

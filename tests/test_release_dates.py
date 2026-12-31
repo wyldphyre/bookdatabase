@@ -6,10 +6,14 @@ never touches instance/books.db or starts the background schedulers.
 
 Run from the repository root:  python -m unittest discover tests
 """
+import os
+import sqlite3
+import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
+from database import run_migrations
 from models import db, Book, BookFormat, Read
 import release_reminders
 from routes.books import dashboard_releases, OUT_NOW_DAYS
@@ -183,6 +187,89 @@ class DashboardReleasesTest(ReleaseDateTestCase):
         self.add_book('No date')
         page = self.app.test_client().get('/').get_data(as_text=True)
         self.assertNotIn('<h2>Releases</h2>', page)
+
+
+class DismissingReleasesTest(ReleaseDateTestCase):
+    def titles(self):
+        return [b.title for b in dashboard_releases()]
+
+    def dismiss(self, book):
+        return self.app.test_client().post(f'/books/{book.id}/dismiss-release')
+
+    def test_dismissed_book_leaves_the_list_and_keeps_its_date(self):
+        out = TODAY - timedelta(days=3)
+        book = self.add_book('Out now', out, owned=False)
+        self.add_book('Coming', TODAY + timedelta(days=5))
+        response = self.dismiss(book)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'], '/')
+        db.session.refresh(book)
+        self.assertIsNotNone(book.release_dismissed_at)
+        self.assertEqual(book.release_date, out)           # kept, for the book's page and the statistics
+        self.assertEqual(self.titles(), ['Coming'])
+
+    def test_every_listed_book_has_a_dismiss_button(self):
+        waiting = self.add_book('Waiting', TODAY + timedelta(days=5), owned=False)
+        started = self.add_book('Out, not started', TODAY - timedelta(days=1))
+        page = self.app.test_client().get('/').get_data(as_text=True)
+        for book in (waiting, started):
+            self.assertIn(f'action="/books/{book.id}/dismiss-release"', page)
+
+    def test_dismissed_book_is_not_announced(self):
+        book = self.add_book('Not wanted after all', TODAY, owned=False)
+        self.dismiss(book)
+        morning = datetime.combine(TODAY, datetime.min.time()).replace(hour=10)
+        with mock.patch.object(release_reminders, 'send_pushover_notification', return_value=True) as send:
+            self.assertEqual(release_reminders.notify_releases(self.app, now=morning), 0)
+        send.assert_not_called()
+
+    def test_a_new_date_puts_it_back(self):
+        book = self.add_book('Delayed', TODAY + timedelta(days=2), release_dismissed_at=datetime.now())
+        self.assertEqual(self.titles(), [])
+        later = TODAY + timedelta(days=30)
+        self.app.test_client().post(f'/books/{book.id}/edit', data={
+            'title': book.title, 'format_id': str(self.kindle.id),
+            'release_date': later.isoformat(), 'owned': 'on'})
+        db.session.refresh(book)
+        self.assertIsNone(book.release_dismissed_at)
+        self.assertEqual(self.titles(), ['Delayed'])
+
+    def test_saving_without_changing_the_date_keeps_it_dismissed(self):
+        due = TODAY + timedelta(days=2)
+        book = self.add_book('Dismissed', due, release_dismissed_at=datetime.now())
+        self.app.test_client().post(f'/books/{book.id}/edit', data={
+            'title': 'Dismissed, renamed', 'format_id': str(self.kindle.id),
+            'release_date': due.isoformat(), 'owned': 'on'})
+        db.session.refresh(book)
+        self.assertEqual(book.title, 'Dismissed, renamed')
+        self.assertIsNotNone(book.release_dismissed_at)
+
+    def test_unknown_book(self):
+        self.assertEqual(self.app.test_client().post('/books/999/dismiss-release').status_code, 404)
+
+
+class DismissedMigrationTest(unittest.TestCase):
+    def test_adds_the_dismissed_column(self):
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, 'books.db')
+        app = make_test_app(database_uri=f'sqlite:///{path}')
+        with app.app_context():
+            db.create_all()
+            db.engine.dispose()
+        conn = sqlite3.connect(path)
+        conn.executescript("""
+            ALTER TABLE book DROP COLUMN release_dismissed_at;
+            CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
+            DELETE FROM schema_version;
+            INSERT INTO schema_version VALUES (22);
+        """)
+        conn.close()
+        with app.app_context():
+            run_migrations()
+            db.engine.dispose()
+        conn = sqlite3.connect(path)
+        self.assertIn('release_dismissed_at', [row[1] for row in conn.execute('PRAGMA table_info(book)')])
+        conn.close()
 
 
 if __name__ == '__main__':

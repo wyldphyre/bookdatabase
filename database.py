@@ -7,7 +7,7 @@ from models import db, BookFormat, AuthorGender, NOT_SPECIFIED_FORMAT
 
 logger = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 22
+CURRENT_SCHEMA_VERSION = 23
 
 
 @event.listens_for(Engine, 'connect')
@@ -408,6 +408,13 @@ def run_migrations():
             cursor.execute("PRAGMA table_info(book)")
             if 'bundle_start_minute' not in [row[1] for row in cursor.fetchall()]:
                 cursor.execute("ALTER TABLE book ADD COLUMN bundle_start_minute INTEGER")
+            conn.commit()
+
+        if version < 23:
+            # Dismissing a book from the dashboard's Releases list
+            cursor.execute("PRAGMA table_info(book)")
+            if 'release_dismissed_at' not in [row[1] for row in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE book ADD COLUMN release_dismissed_at DATETIME")
             conn.commit()
 
         if version < CURRENT_SCHEMA_VERSION:
